@@ -1,0 +1,1 @@
+- [Nexus Auth Session Pattern](nexus-auth-session.md) — sessionId stored in localStorage, sent as Bearer token; server accepts x-session-id, Bearer, or cookie.
