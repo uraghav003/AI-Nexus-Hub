@@ -1,22 +1,19 @@
 {
-  "name": "workspace",
-  "version": "0.0.0",
+  "name": "ai-nexus-hub",
+  "version": "1.0.0",
   "license": "MIT",
-  "scripts": {
-    "preinstall": "node -e \"const fs=require('fs'); for(const file of ['package-lock.json','yarn.lock']) fs.rmSync(file,{force:true}); if(!process.env.npm_config_user_agent?.startsWith('pnpm/')) { console.error('Use pnpm instead'); process.exit(1); }\"",
-    "build": "pnpm run typecheck && pnpm -r --if-present run build",
-    "typecheck:libs": "tsc --build",
-    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck"
-  },
   "private": true,
-  "dependencies": {
-    "@replit/connectors-sdk": "^0.4.1"
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node server.mjs",
+    "mcp": "node mcp-server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "typecheck": "node --check server.mjs && node --check mcp-server.mjs && node --check doctor.mjs",
+    "format:check": "prettier --check server.mjs mcp-server.mjs NexusAIAgent.html package.json tsconfig.json tsconfig.base.json",
+    "build": "pnpm run typecheck && pnpm run test"
   },
   "devDependencies": {
-    "@rollup/rollup-win32-x64-msvc": "^4.62.4",
-    "@tailwindcss/oxide-win32-x64-msvc": "^4.3.3",
-    "lightningcss-win32-x64-msvc": "^1.33.0",
-    "prettier": "^3.9.5",
-    "typescript": "~5.9.3"
+    "prettier": "^3.9.5"
   }
 }

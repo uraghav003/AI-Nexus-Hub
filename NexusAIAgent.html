@@ -40,8 +40,8 @@
         /* Utilities */
         .glass-panel {
             background: var(--panel-bg);
-            backdrop-filter: blur(12px);
             -webkit-backdrop-filter: blur(12px);
+            backdrop-filter: blur(12px);
             border: 1px solid var(--panel-border);
             border-radius: 16px;
             box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
@@ -436,6 +436,7 @@
             const statusText = document.querySelector('.system-status span');
             const executeButton = document.getElementById('execute-btn');
             const agentChips = [...document.querySelectorAll('.agent-chip')];
+            const chatHistory = [];
 
             form.addEventListener('submit', async (e) => {
                 e.preventDefault();
@@ -478,21 +479,34 @@
             }
 
             async function coordinateTask(command) {
-                const agents = selectAgents(command);
-                setActiveAgents(agents);
+                const apiBase = window.location.protocol === 'file:' ? 'http://localhost:5000' : '';
                 const thinkingId = appendLog('Sari is understanding your request and assigning the right specialists…', 'thinking typing-cursor');
-                await sleep(500);
-                removeCursor(thinkingId);
-                appendLog(`Sari assigned: ${agents.join(', ')}.`, 'agent');
 
-                for (const agent of agents) {
-                    const id = appendLog(`${agent} is preparing its part of the task…`, 'agent typing-cursor');
-                    await sleep(450);
-                    removeCursor(id);
+                const response = await fetch(`${apiBase}/api/chat`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ command, history: chatHistory.slice(-10) })
+                });
+
+                const rawText = await response.text();
+                let data = {};
+                try {
+                    data = rawText ? JSON.parse(rawText) : {};
+                } catch {
+                    data = { error: rawText || `HTTP ${response.status}` };
+                }
+                removeCursor(thinkingId);
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Backend request failed');
                 }
 
-                appendLog('Sari has organized the task. Connect an AI service to execute live actions and return results here.', 'success');
-                setActiveAgents([]);
+                const agents = Array.isArray(data.agents) ? data.agents : selectAgents(command);
+                setActiveAgents(agents);
+                appendLog(`Sari assigned: ${agents.join(', ')}${data.provider ? ` [${data.provider}]` : ''}.`, 'agent');
+                appendLog(data.reply, 'success');
+                chatHistory.push({ role: 'user', text: command }, { role: 'assistant', text: data.reply });
+                if (chatHistory.length > 20) chatHistory.splice(0, chatHistory.length - 20);
             }
 
             function selectAgents(command) {
@@ -516,6 +530,9 @@
                 entry.id = id;
                 
                 terminal.appendChild(entry);
+                while (terminal.children.length > 100) {
+                    terminal.removeChild(terminal.firstElementChild);
+                }
                 terminal.scrollTop = terminal.scrollHeight;
                 
                 return id;
@@ -524,10 +541,6 @@
             function removeCursor(id) {
                 const el = document.getElementById(id);
                 if (el) el.classList.remove('typing-cursor');
-            }
-
-            function sleep(ms) {
-                return new Promise(resolve => setTimeout(resolve, ms));
             }
         });
     </script>

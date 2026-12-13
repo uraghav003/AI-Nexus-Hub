@@ -8,6 +8,11 @@ out-tsc
 .expo
 .expo-shared
 
+# environment
+.env
+.env.*
+!.env.example
+
 # dependencies
 node_modules
 
