@@ -58,6 +58,24 @@ test("HTTP server handles health, query strings, validation, and chat", async ()
     const chatJson = await chat.json();
     assert.ok(chatJson.agents.includes("Builder"));
     assert.equal(typeof chatJson.reply, "string");
+
+    const webhookBad = await fetch(`${base}/api/webhook`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event: "ping" }),
+    });
+    assert.equal(webhookBad.status, 400);
+
+    const webhookOk = await fetch(`${base}/api/webhook`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event: "task.run", prompt: "review code" }),
+    });
+    assert.equal(webhookOk.status, 200);
+    const webhookJson = await webhookOk.json();
+    assert.equal(webhookJson.ok, true);
+    assert.equal(webhookJson.event, "task.run");
+    assert.ok(webhookJson.agents.includes("Reviewer"));
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

@@ -219,7 +219,7 @@ function corsHeaders(req) {
   return {
     "Access-Control-Allow-Origin": allowedOrigin,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, x-gemini-api-key",
+    "Access-Control-Allow-Headers": "Content-Type, x-gemini-api-key, x-webhook-secret",
   };
 }
 
@@ -385,6 +385,104 @@ export function createAppServer() {
       } catch (err) {
         return sendJson(req, res, 500, {
           error: err instanceof Error ? err.message : "Server error",
+        });
+      }
+    }
+
+    if (req.method === "POST" && pathname === "/api/webhook") {
+      const expectedSecret = process.env.WEBHOOK_SECRET;
+      const providedSecret = String(req.headers["x-webhook-secret"] || "");
+      if (expectedSecret && providedSecret !== expectedSecret) {
+        return sendJson(req, res, 401, { error: "Invalid webhook secret" });
+      }
+
+      let parsed;
+      try {
+        parsed = await readJsonBody(req);
+      } catch (err) {
+        return sendJson(req, res, err.statusCode || 400, { error: err.message });
+      }
+
+      try {
+        const rawCommand =
+          parsed.command ?? parsed.prompt ?? parsed.text ?? parsed.message ?? "";
+        const command = typeof rawCommand === "string" ? rawCommand.trim() : "";
+        if (!command) {
+          return sendJson(req, res, 400, {
+            error: "Missing 'command', 'prompt', 'text', or 'message' string.",
+          });
+        }
+
+        const event = typeof parsed.event === "string" && parsed.event ? parsed.event : "ai.request";
+        const preferredModel = typeof parsed.model === "string" ? parsed.model : "";
+        const safeHistory = sanitizeHistory(parsed.history);
+        const agents = selectAgents(command);
+
+        let reply = null;
+        let provider = "local-fallback";
+
+        const ollamaResult = await callOllama(command, agents, safeHistory, preferredModel);
+        if (ollamaResult) {
+          reply = ollamaResult.reply;
+          provider = ollamaResult.provider;
+        }
+        if (!reply) {
+          const lmResult = await callLMStudio(command, agents, safeHistory);
+          if (lmResult) {
+            reply = lmResult.reply;
+            provider = lmResult.provider;
+          }
+        }
+        if (!reply) {
+          try {
+            reply = await callGemini(command, agents, safeHistory);
+            if (reply) provider = "gemini";
+          } catch {}
+        }
+        if (!reply) {
+          try {
+            reply = await callOpenAI(command, agents, safeHistory);
+            if (reply) provider = "openai";
+          } catch {}
+        }
+        if (!reply) {
+          reply = `Sari webhook processed "${command}" (agents: ${agents.join(", ")}).`;
+        }
+
+        const payload = {
+          ok: true,
+          event,
+          agents,
+          reply,
+          provider,
+          timestamp: new Date().toISOString(),
+        };
+
+        const callbackUrl =
+          typeof parsed.callbackUrl === "string" && /^https?:\/\//i.test(parsed.callbackUrl)
+            ? parsed.callbackUrl
+            : process.env.WEBHOOK_CALLBACK_URL || "";
+
+        let callbackDispatched = false;
+        if (callbackUrl) {
+          callbackDispatched = true;
+          fetch(callbackUrl, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(expectedSecret ? { "x-webhook-secret": expectedSecret } : {}),
+            },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(10000),
+          }).catch((err) => {
+            console.warn("Webhook callback error:", err instanceof Error ? err.message : err);
+          });
+        }
+
+        return sendJson(req, res, 200, { ...payload, callbackDispatched });
+      } catch (err) {
+        return sendJson(req, res, 500, {
+          error: err instanceof Error ? err.message : "Webhook error",
         });
       }
     }
