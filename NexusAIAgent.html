@@ -48,9 +48,9 @@
         }
 
         .centered-container {
-            max-width: 800px;
+            max-width: 820px;
             margin: 0 auto;
-            padding: 40px 20px;
+            padding: 28px 20px;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -61,8 +61,8 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 16px;
-            margin-bottom: 30px;
+            gap: 12px;
+            margin-bottom: 20px;
         }
 
         .glow-orb {
@@ -89,7 +89,76 @@
             width: 100%;
             display: flex;
             flex-direction: column;
-            gap: 30px;
+            gap: 20px;
+        }
+
+        .system-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 14px;
+            border-radius: 12px;
+            border: 1px solid var(--panel-border);
+            background: rgba(255, 255, 255, 0.02);
+            font-size: 0.8rem;
+        }
+
+        .system-bar-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .model-select {
+            background: rgba(15, 23, 42, 0.9);
+            color: var(--text-main);
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 0.78rem;
+            font-family: inherit;
+            outline: none;
+        }
+
+        .mini-btn {
+            background: rgba(99, 102, 241, 0.14);
+            color: var(--text-main);
+            border: 1px solid rgba(99, 102, 241, 0.35);
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 0.76rem;
+            font-family: inherit;
+            cursor: pointer;
+            transition: background 0.2s, border-color 0.2s;
+        }
+
+        .mini-btn:hover {
+            background: rgba(99, 102, 241, 0.25);
+            border-color: var(--primary);
+        }
+
+        .doctor-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--panel-border);
+            color: var(--text-muted);
+            font-size: 0.75rem;
+        }
+
+        .doctor-pill.healthy {
+            border-color: rgba(16, 185, 129, 0.4);
+            color: #6ee7b7;
+        }
+
+        .doctor-pill.degraded {
+            border-color: rgba(245, 158, 11, 0.4);
+            color: #fcd34d;
         }
 
         .assistant-subtitle {
@@ -402,6 +471,20 @@
                 <div class="agent-chip" data-agent="Reviewer">Reviewer</div>
             </section>
 
+            <section class="system-bar" aria-label="Local AI pipeline and Doctor controls">
+                <div class="system-bar-group">
+                    <label for="model-select" style="color: var(--text-muted);">Model:</label>
+                    <select id="model-select" class="model-select" aria-label="Select local AI model">
+                        <option value="">Auto (Local Pipeline)</option>
+                    </select>
+                </div>
+                <div class="system-bar-group">
+                    <span id="doctor-pill" class="doctor-pill">Doctor: checking…</span>
+                    <button type="button" id="doctor-btn" class="mini-btn">Run Doctor</button>
+                    <button type="button" id="clear-btn" class="mini-btn">Clear</button>
+                </div>
+            </section>
+
             <!-- Command Input -->
             <section class="command-section glass-panel">
                 <form id="command-form" class="input-wrapper">
@@ -436,7 +519,66 @@
             const statusText = document.querySelector('.system-status span');
             const executeButton = document.getElementById('execute-btn');
             const agentChips = [...document.querySelectorAll('.agent-chip')];
+            const modelSelect = document.getElementById('model-select');
+            const doctorPill = document.getElementById('doctor-pill');
+            const doctorBtn = document.getElementById('doctor-btn');
+            const clearBtn = document.getElementById('clear-btn');
+            const apiBase = window.location.protocol === 'file:' ? 'http://localhost:5000' : '';
             const chatHistory = [];
+
+            async function syncSystemStatus() {
+                try {
+                    const [modelsRes, doctorRes] = await Promise.all([
+                        fetch(`${apiBase}/api/models`),
+                        fetch(`${apiBase}/api/doctor`)
+                    ]);
+                    if (modelsRes.ok) {
+                        const modelsData = await modelsRes.json();
+                        const current = modelSelect.value;
+                        modelSelect.innerHTML = '<option value="">Auto (Local Pipeline)</option>';
+                        for (const m of (modelsData.local || [])) {
+                            const opt = document.createElement('option');
+                            opt.value = m.name;
+                            opt.textContent = `${m.provider}: ${m.name}`;
+                            modelSelect.appendChild(opt);
+                        }
+                        if (current) modelSelect.value = current;
+                    }
+                    if (doctorRes.ok) {
+                        const doc = await doctorRes.json();
+                        doctorPill.textContent = `Doctor: ${doc.status}`;
+                        doctorPill.className = `doctor-pill ${doc.status === 'healthy' ? 'healthy' : 'degraded'}`;
+                    }
+                } catch {
+                    doctorPill.textContent = 'Doctor: offline';
+                    doctorPill.className = 'doctor-pill degraded';
+                }
+            }
+
+            doctorBtn.addEventListener('click', async () => {
+                doctorBtn.disabled = true;
+                doctorPill.textContent = 'Doctor: running…';
+                try {
+                    const res = await fetch(`${apiBase}/api/doctor/run`, { method: 'POST' });
+                    const doc = await res.json();
+                    doctorPill.textContent = `Doctor: ${doc.status}`;
+                    doctorPill.className = `doctor-pill ${doc.status === 'healthy' ? 'healthy' : 'degraded'}`;
+                    appendLog(`[DOCTOR] Status: ${doc.status} | Local models: ${(doc.localModels || []).map(m => m.name).join(', ') || 'none'}`, doc.status === 'healthy' ? 'success' : 'agent');
+                    await syncSystemStatus();
+                } catch {
+                    appendLog('[DOCTOR] Could not reach backend.', 'error');
+                } finally {
+                    doctorBtn.disabled = false;
+                }
+            });
+
+            clearBtn.addEventListener('click', () => {
+                chatHistory.length = 0;
+                setActiveAgents([]);
+                terminal.innerHTML = '<div class="log-entry system">Sari is online. Her specialist agents are ready to help.</div>';
+            });
+
+            syncSystemStatus();
 
             form.addEventListener('submit', async (e) => {
                 e.preventDefault();
@@ -479,13 +621,16 @@
             }
 
             async function coordinateTask(command) {
-                const apiBase = window.location.protocol === 'file:' ? 'http://localhost:5000' : '';
                 const thinkingId = appendLog('Sari is understanding your request and assigning the right specialists…', 'thinking typing-cursor');
 
                 const response = await fetch(`${apiBase}/api/chat`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ command, history: chatHistory.slice(-10) })
+                    body: JSON.stringify({
+                        command,
+                        model: modelSelect.value || undefined,
+                        history: chatHistory.slice(-10)
+                    })
                 });
 
                 const rawText = await response.text();
