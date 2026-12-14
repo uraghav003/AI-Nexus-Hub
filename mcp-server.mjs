@@ -6,18 +6,33 @@ const FETCH_TIMEOUT_MS = 15000;
 const TOOLS = [
   {
     name: "sari_health",
-    description: "Check Sari backend health, doctor status, and configured AI providers.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    description:
+      "Check Sari backend health, doctor status, and configured AI providers.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
   },
   {
     name: "sari_models",
-    description: "List available local (Ollama/LM Studio) and cloud models in the Sari pipeline.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    description:
+      "List available local (Ollama/LM Studio) and cloud models in the Sari pipeline.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
   },
   {
     name: "sari_doctor",
-    description: "Run the Sari developer Doctor diagnostic and auto-heal check.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    description:
+      "Run the Sari developer Doctor diagnostic and auto-heal check.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
   },
   {
     name: "sari_chat",
@@ -25,8 +40,14 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        command: { type: "string", description: "The command or question for Sari." },
-        model: { type: "string", description: "Optional preferred local model name (e.g. gemma3:4b)." },
+        command: {
+          type: "string",
+          description: "The command or question for Sari.",
+        },
+        model: {
+          type: "string",
+          description: "Optional preferred local model name (e.g. gemma3:4b).",
+        },
         history: {
           type: "array",
           description: "Optional prior conversation turns.",
@@ -161,43 +182,60 @@ async function handleRequest(req) {
         id,
         result: {
           isError: true,
-          content: [{ type: "text", text: err instanceof Error ? err.message : String(err) }],
+          content: [
+            {
+              type: "text",
+              text: err instanceof Error ? err.message : String(err),
+            },
+          ],
         },
       });
     }
   }
 
   if (id !== undefined) {
-    send({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } });
+    send({
+      jsonrpc: "2.0",
+      id,
+      error: { code: -32601, message: `Method not found: ${method}` },
+    });
   }
 }
 
 let queue = Promise.resolve();
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+const rl = readline.createInterface({
+  input: process.stdin,
+  crlfDelay: Infinity,
+});
 rl.on("line", (line) => {
   const trimmed = line.trim();
   if (!trimmed) return;
-  queue = queue
-    .then(async () => {
-      let parsed;
-      try {
-        parsed = JSON.parse(trimmed);
-      } catch (err) {
-        send({
-          jsonrpc: "2.0",
-          id: null,
-          error: { code: -32700, message: `Parse error: ${err instanceof Error ? err.message : String(err)}` },
-        });
-        return;
-      }
-      try {
-        await handleRequest(parsed);
-      } catch (err) {
-        send({
-          jsonrpc: "2.0",
-          id: parsed?.id ?? null,
-          error: { code: -32603, message: err instanceof Error ? err.message : String(err) },
-        });
-      }
-    });
+  queue = queue.then(async () => {
+    let parsed;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch (err) {
+      send({
+        jsonrpc: "2.0",
+        id: null,
+        error: {
+          code: -32700,
+          message: `Parse error: ${err instanceof Error ? err.message : String(err)}`,
+        },
+      });
+      return;
+    }
+    try {
+      await handleRequest(parsed);
+    } catch (err) {
+      send({
+        jsonrpc: "2.0",
+        id: parsed?.id ?? null,
+        error: {
+          code: -32603,
+          message: err instanceof Error ? err.message : String(err),
+        },
+      });
+    }
+  });
 });

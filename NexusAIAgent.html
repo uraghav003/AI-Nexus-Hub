@@ -1,693 +1,1086 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sari — Personal AI Assistant</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Fira+Code:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
     <style>
-        :root {
-            --bg-dark: #09090b;
-            --panel-bg: rgba(255, 255, 255, 0.03);
-            --panel-border: rgba(255, 255, 255, 0.08);
-            --primary: #6366f1;
-            --primary-glow: rgba(99, 102, 241, 0.5);
-            --secondary: #8b5cf6;
-            --text-main: #f8fafc;
-            --text-muted: #94a3b8;
-            --success: #10b981;
-            --warning: #f59e0b;
-            --error: #ef4444;
-        }
+      :root {
+        --bg-dark: #09090b;
+        --panel-bg: rgba(255, 255, 255, 0.03);
+        --panel-border: rgba(255, 255, 255, 0.08);
+        --primary: #6366f1;
+        --primary-glow: rgba(99, 102, 241, 0.5);
+        --secondary: #8b5cf6;
+        --text-main: #f8fafc;
+        --text-muted: #94a3b8;
+        --success: #10b981;
+        --warning: #f59e0b;
+        --error: #ef4444;
+      }
 
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
 
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: var(--bg-dark);
-            color: var(--text-main);
-            min-height: 100vh;
-            overflow-y: auto;
-            background-image: 
-                radial-gradient(circle at 15% 50%, rgba(99, 102, 241, 0.15), transparent 25%),
-                radial-gradient(circle at 85% 30%, rgba(139, 92, 246, 0.15), transparent 25%);
-        }
+      body {
+        font-family: "Inter", sans-serif;
+        background-color: var(--bg-dark);
+        color: var(--text-main);
+        min-height: 100vh;
+        overflow-y: auto;
+        background-image:
+          radial-gradient(
+            circle at 15% 50%,
+            rgba(99, 102, 241, 0.15),
+            transparent 25%
+          ),
+          radial-gradient(
+            circle at 85% 30%,
+            rgba(139, 92, 246, 0.15),
+            transparent 25%
+          );
+      }
 
-        /* Utilities */
-        .glass-panel {
-            background: var(--panel-bg);
-            -webkit-backdrop-filter: blur(12px);
-            backdrop-filter: blur(12px);
-            border: 1px solid var(--panel-border);
-            border-radius: 16px;
-            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
-        }
+      /* Utilities */
+      .glass-panel {
+        background: var(--panel-bg);
+        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(12px);
+        border: 1px solid var(--panel-border);
+        border-radius: 16px;
+        box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+      }
 
-        .centered-container {
-            max-width: 820px;
-            margin: 0 auto;
-            padding: 28px 20px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-        }
+      .centered-container {
+        max-width: 820px;
+        margin: 0 auto;
+        padding: 28px 20px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
 
-        /* Header */
-        .logo-container {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 20px;
-        }
+      /* Header */
+      .logo-container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 20px;
+      }
 
-        .glow-orb {
-            width: 32px;
-            height: 32px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, var(--primary), var(--secondary));
-            box-shadow: 0 0 20px var(--primary-glow);
-            animation: pulse 2s infinite alternate;
-        }
+      .glow-orb {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, var(--primary), var(--secondary));
+        box-shadow: 0 0 20px var(--primary-glow);
+        animation: pulse 2s infinite alternate;
+      }
 
-        .logo-container h1 {
-            font-size: 2rem;
-            font-weight: 700;
-            letter-spacing: 1px;
-            background: linear-gradient(to right, #fff, #a5b4fc);
-            -webkit-background-clip: text;
-            background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
+      .logo-container h1 {
+        font-size: 2rem;
+        font-weight: 700;
+        letter-spacing: 1px;
+        background: linear-gradient(to right, #fff, #a5b4fc);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
 
-        /* Main Content */
-        .main-content {
-            width: 100%;
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
-        }
+      /* Main Content */
+      .main-content {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
 
-        .system-bar {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            padding: 10px 14px;
-            border-radius: 12px;
-            border: 1px solid var(--panel-border);
-            background: rgba(255, 255, 255, 0.02);
-            font-size: 0.8rem;
-        }
+      .system-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 14px;
+        border-radius: 12px;
+        border: 1px solid var(--panel-border);
+        background: rgba(255, 255, 255, 0.02);
+        font-size: 0.8rem;
+      }
 
-        .system-bar-group {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
+      .system-bar-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
 
-        .model-select {
-            background: rgba(15, 23, 42, 0.9);
-            color: var(--text-main);
-            border: 1px solid var(--panel-border);
-            border-radius: 8px;
-            padding: 6px 10px;
-            font-size: 0.78rem;
-            font-family: inherit;
-            outline: none;
-        }
+      .model-select {
+        background: rgba(15, 23, 42, 0.9);
+        color: var(--text-main);
+        border: 1px solid var(--panel-border);
+        border-radius: 8px;
+        padding: 6px 10px;
+        font-size: 0.78rem;
+        font-family: inherit;
+        outline: none;
+      }
 
-        .mini-btn {
-            background: rgba(99, 102, 241, 0.14);
-            color: var(--text-main);
-            border: 1px solid rgba(99, 102, 241, 0.35);
-            border-radius: 8px;
-            padding: 6px 10px;
-            font-size: 0.76rem;
-            font-family: inherit;
-            cursor: pointer;
-            transition: background 0.2s, border-color 0.2s;
-        }
+      .mini-btn {
+        background: rgba(99, 102, 241, 0.14);
+        color: var(--text-main);
+        border: 1px solid rgba(99, 102, 241, 0.35);
+        border-radius: 8px;
+        padding: 6px 10px;
+        font-size: 0.76rem;
+        font-family: inherit;
+        cursor: pointer;
+        transition:
+          background 0.2s,
+          border-color 0.2s;
+      }
 
-        .mini-btn:hover {
-            background: rgba(99, 102, 241, 0.25);
-            border-color: var(--primary);
-        }
+      .mini-btn:hover {
+        background: rgba(99, 102, 241, 0.25);
+        border-color: var(--primary);
+      }
 
-        .doctor-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 4px 10px;
-            border-radius: 999px;
-            border: 1px solid var(--panel-border);
-            color: var(--text-muted);
-            font-size: 0.75rem;
-        }
+      .doctor-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--panel-border);
+        color: var(--text-muted);
+        font-size: 0.75rem;
+      }
 
-        .doctor-pill.healthy {
-            border-color: rgba(16, 185, 129, 0.4);
-            color: #6ee7b7;
-        }
+      .doctor-pill.healthy {
+        border-color: rgba(16, 185, 129, 0.4);
+        color: #6ee7b7;
+      }
 
-        .doctor-pill.degraded {
-            border-color: rgba(245, 158, 11, 0.4);
-            color: #fcd34d;
-        }
+      .doctor-pill.degraded {
+        border-color: rgba(245, 158, 11, 0.4);
+        color: #fcd34d;
+      }
 
-        .assistant-subtitle {
-            color: var(--text-muted);
-            font-size: 0.95rem;
-            margin-top: -8px;
-            text-align: center;
-        }
+      .assistant-subtitle {
+        color: var(--text-muted);
+        font-size: 0.95rem;
+        margin-top: -8px;
+        text-align: center;
+      }
 
+      .agent-roster {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+        width: 100%;
+      }
+
+      .agent-chip {
+        border: 1px solid var(--panel-border);
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.02);
+        color: var(--text-muted);
+        font-size: 0.78rem;
+        font-family: inherit;
+        padding: 9px 8px;
+        text-align: center;
+        cursor: pointer;
+        transition:
+          border-color 0.2s,
+          color 0.2s,
+          background 0.2s;
+      }
+
+      .agent-chip:hover {
+        border-color: rgba(99, 102, 241, 0.5);
+        color: var(--text-main);
+      }
+
+      .agent-chip.active {
+        border-color: var(--primary);
+        color: var(--text-main);
+        background: rgba(99, 102, 241, 0.18);
+      }
+
+      .plugins-panel {
+        display: none;
+        flex-direction: column;
+        gap: 10px;
+        padding: 14px;
+        border-radius: 12px;
+        border: 1px solid var(--panel-border);
+        background: rgba(255, 255, 255, 0.02);
+        font-size: 0.8rem;
+      }
+
+      .plugins-panel.open {
+        display: flex;
+      }
+
+      .plugins-form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .plugins-input {
+        flex: 1;
+        min-width: 160px;
+        background: rgba(15, 23, 42, 0.9);
+        color: var(--text-main);
+        border: 1px solid var(--panel-border);
+        border-radius: 8px;
+        padding: 7px 10px;
+        font-size: 0.78rem;
+        font-family: inherit;
+      }
+
+      .plugin-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .plugin-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(99, 102, 241, 0.35);
+        background: rgba(99, 102, 241, 0.1);
+        font-size: 0.75rem;
+      }
+
+      .plugin-tag button {
+        background: none;
+        border: none;
+        color: var(--text-muted);
+        cursor: pointer;
+        font-size: 0.8rem;
+      }
+
+      .mini-btn.listening {
+        border-color: #ef4444;
+        background: rgba(239, 68, 68, 0.22);
+        color: #fecaca;
+      }
+
+      @media (max-width: 560px) {
         .agent-roster {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 10px;
-            width: 100%;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
         }
-
-        .agent-chip {
-            border: 1px solid var(--panel-border);
-            border-radius: 10px;
-            color: var(--text-muted);
-            font-size: 0.78rem;
-            padding: 9px 8px;
-            text-align: center;
-        }
-
-        .agent-chip.active {
-            border-color: var(--primary);
-            color: var(--text-main);
-            background: rgba(99, 102, 241, 0.12);
-        }
-
-        @media (max-width: 560px) {
-            .agent-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            .input-wrapper { gap: 8px; }
-            .execute-btn { padding: 12px 16px; }
-        }
-
-        /* Visualizer Core Animation */
-        .visualizer {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            margin-bottom: 10px;
-        }
-
-        .core-animation {
-            position: relative;
-            width: 140px;
-            height: 140px;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            margin-bottom: 20px;
-        }
-
-        .ring {
-            position: absolute;
-            border-radius: 50%;
-            border: 1px solid transparent;
-        }
-
-        .outer-ring {
-            width: 100%;
-            height: 100%;
-            border-top-color: var(--panel-border);
-            border-bottom-color: var(--panel-border);
-            animation: spin 10s linear infinite;
-        }
-
-        .middle-ring {
-            width: 75%;
-            height: 75%;
-            border-left-color: rgba(99, 102, 241, 0.3);
-            border-right-color: rgba(99, 102, 241, 0.3);
-            animation: spin-reverse 7s linear infinite;
-        }
-
-        .inner-ring {
-            width: 50%;
-            height: 50%;
-            border-top-color: var(--secondary);
-            border-bottom-color: var(--secondary);
-            animation: spin 4s linear infinite;
-        }
-
-        .core {
-            width: 24px;
-            height: 24px;
-            background: var(--bg-dark);
-            border: 2px solid var(--primary);
-            border-radius: 50%;
-            box-shadow: inset 0 0 10px var(--primary-glow), 0 0 20px var(--primary-glow);
-            transition: all 0.3s ease;
-        }
-
-        .core.active {
-            background: var(--primary);
-            box-shadow: 0 0 30px var(--primary-glow), 0 0 60px var(--secondary);
-            animation: pulse 1s infinite alternate;
-        }
-
-        .system-status {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            font-size: 0.9rem;
-            color: var(--text-muted);
-        }
-
-        .status-indicator {
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-        }
-
-        .status-indicator.online {
-            background: var(--success);
-            box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
-        }
-
-        .status-indicator.busy {
-            background: var(--warning);
-            box-shadow: 0 0 8px rgba(245, 158, 11, 0.6);
-        }
-
-        /* Command Section */
-        .command-section {
-            padding: 12px;
-        }
-
         .input-wrapper {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-            background: rgba(0, 0, 0, 0.2);
-            border-radius: 12px;
-            padding: 8px 8px 8px 16px;
-            border: 1px solid transparent;
-            transition: all 0.3s ease;
+          gap: 8px;
         }
-
-        .input-wrapper:focus-within {
-            border-color: rgba(99, 102, 241, 0.5);
-            background: rgba(0, 0, 0, 0.4);
-            box-shadow: 0 0 15px rgba(99, 102, 241, 0.1);
-        }
-
-        .prompt-icon {
-            color: var(--primary);
-        }
-
-        #command-input {
-            flex: 1;
-            background: transparent;
-            border: none;
-            color: var(--text-main);
-            font-family: 'Inter', sans-serif;
-            font-size: 1.05rem;
-            outline: none;
-        }
-
-        #command-input::placeholder {
-            color: var(--text-muted);
-        }
-
         .execute-btn {
-            background: var(--primary);
-            color: white;
-            border: none;
-            padding: 12px 28px;
-            border-radius: 8px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.3s ease;
-            font-size: 1rem;
+          padding: 12px 16px;
         }
+      }
 
-        .execute-btn:hover {
-            background: #4f46e5;
-            box-shadow: 0 0 15px var(--primary-glow);
+      /* Visualizer Core Animation */
+      .visualizer {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin-bottom: 10px;
+      }
+
+      .core-animation {
+        position: relative;
+        width: 140px;
+        height: 140px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+
+      .ring {
+        position: absolute;
+        border-radius: 50%;
+        border: 1px solid transparent;
+      }
+
+      .outer-ring {
+        width: 100%;
+        height: 100%;
+        border-top-color: var(--panel-border);
+        border-bottom-color: var(--panel-border);
+        animation: spin 10s linear infinite;
+      }
+
+      .middle-ring {
+        width: 75%;
+        height: 75%;
+        border-left-color: rgba(99, 102, 241, 0.3);
+        border-right-color: rgba(99, 102, 241, 0.3);
+        animation: spin-reverse 7s linear infinite;
+      }
+
+      .inner-ring {
+        width: 50%;
+        height: 50%;
+        border-top-color: var(--secondary);
+        border-bottom-color: var(--secondary);
+        animation: spin 4s linear infinite;
+      }
+
+      .core {
+        width: 24px;
+        height: 24px;
+        background: var(--bg-dark);
+        border: 2px solid var(--primary);
+        border-radius: 50%;
+        box-shadow:
+          inset 0 0 10px var(--primary-glow),
+          0 0 20px var(--primary-glow);
+        transition: all 0.3s ease;
+      }
+
+      .core.active {
+        background: var(--primary);
+        box-shadow:
+          0 0 30px var(--primary-glow),
+          0 0 60px var(--secondary);
+        animation: pulse 1s infinite alternate;
+      }
+
+      .system-status {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 0.9rem;
+        color: var(--text-muted);
+      }
+
+      .status-indicator {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+      }
+
+      .status-indicator.online {
+        background: var(--success);
+        box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
+      }
+
+      .status-indicator.busy {
+        background: var(--warning);
+        box-shadow: 0 0 8px rgba(245, 158, 11, 0.6);
+      }
+
+      /* Command Section */
+      .command-section {
+        padding: 12px;
+      }
+
+      .input-wrapper {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        background: rgba(0, 0, 0, 0.2);
+        border-radius: 12px;
+        padding: 8px 8px 8px 16px;
+        border: 1px solid transparent;
+        transition: all 0.3s ease;
+      }
+
+      .input-wrapper:focus-within {
+        border-color: rgba(99, 102, 241, 0.5);
+        background: rgba(0, 0, 0, 0.4);
+        box-shadow: 0 0 15px rgba(99, 102, 241, 0.1);
+      }
+
+      .prompt-icon {
+        color: var(--primary);
+      }
+
+      #command-input {
+        flex: 1;
+        background: transparent;
+        border: none;
+        color: var(--text-main);
+        font-family: "Inter", sans-serif;
+        font-size: 1.05rem;
+        outline: none;
+      }
+
+      #command-input::placeholder {
+        color: var(--text-muted);
+      }
+
+      .execute-btn {
+        background: var(--primary);
+        color: white;
+        border: none;
+        padding: 12px 28px;
+        border-radius: 8px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        font-size: 1rem;
+      }
+
+      .execute-btn:hover {
+        background: #4f46e5;
+        box-shadow: 0 0 15px var(--primary-glow);
+      }
+
+      /* Terminal */
+      .terminal-card {
+        display: flex;
+        flex-direction: column;
+        min-height: 350px;
+        margin-bottom: 40px;
+      }
+
+      .card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px 24px;
+        background: rgba(0, 0, 0, 0.3);
+        border-bottom: 1px solid var(--panel-border);
+        border-top-left-radius: 16px;
+        border-top-right-radius: 16px;
+      }
+
+      .card-header h3 {
+        font-size: 1.1rem;
+        font-weight: 500;
+      }
+
+      .window-controls {
+        display: flex;
+        gap: 8px;
+      }
+
+      .window-controls span {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: #ef4444;
+      }
+
+      .window-controls span:nth-child(2) {
+        background: #f59e0b;
+      }
+      .window-controls span:nth-child(3) {
+        background: #10b981;
+      }
+
+      .terminal-container {
+        flex: 1;
+        padding: 24px;
+        overflow-y: auto;
+        font-family: "Fira Code", monospace;
+        font-size: 0.95rem;
+        line-height: 1.6;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .log-entry {
+        opacity: 0;
+        animation: fadeIn 0.3s forwards;
+        word-break: break-word;
+      }
+
+      .log-entry.system {
+        color: var(--text-muted);
+      }
+      .log-entry.user {
+        color: #60a5fa;
+      }
+      .log-entry.agent {
+        color: #a78bfa;
+      }
+      .log-entry.success {
+        color: var(--success);
+      }
+      .log-entry.error {
+        color: var(--error);
+      }
+      .log-entry.thinking {
+        color: var(--warning);
+        font-style: italic;
+      }
+
+      .log-prefix {
+        margin-right: 8px;
+        opacity: 0.7;
+      }
+
+      /* Animations */
+      @keyframes spin {
+        100% {
+          transform: rotate(360deg);
         }
+      }
 
-        /* Terminal */
-        .terminal-card {
-            display: flex;
-            flex-direction: column;
-            min-height: 350px;
-            margin-bottom: 40px;
+      @keyframes spin-reverse {
+        100% {
+          transform: rotate(-360deg);
         }
+      }
 
-        .card-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 16px 24px;
-            background: rgba(0, 0, 0, 0.3);
-            border-bottom: 1px solid var(--panel-border);
-            border-top-left-radius: 16px;
-            border-top-right-radius: 16px;
+      @keyframes pulse {
+        0% {
+          transform: scale(1);
+          opacity: 0.8;
         }
-
-        .card-header h3 {
-            font-size: 1.1rem;
-            font-weight: 500;
+        100% {
+          transform: scale(1.05);
+          opacity: 1;
         }
+      }
 
-        .window-controls {
-            display: flex;
-            gap: 8px;
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+          transform: translateY(5px);
         }
-
-        .window-controls span {
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            background: #ef4444;
+        to {
+          opacity: 1;
+          transform: translateY(0);
         }
+      }
 
-        .window-controls span:nth-child(2) { background: #f59e0b; }
-        .window-controls span:nth-child(3) { background: #10b981; }
+      .typing-cursor::after {
+        content: "█";
+        animation: blink 1s step-end infinite;
+        margin-left: 5px;
+      }
 
-        .terminal-container {
-            flex: 1;
-            padding: 24px;
-            overflow-y: auto;
-            font-family: 'Fira Code', monospace;
-            font-size: 0.95rem;
-            line-height: 1.6;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
+      @keyframes blink {
+        0%,
+        100% {
+          opacity: 1;
         }
-
-        .log-entry {
-            opacity: 0;
-            animation: fadeIn 0.3s forwards;
-            word-break: break-word;
+        50% {
+          opacity: 0;
         }
-
-        .log-entry.system { color: var(--text-muted); }
-        .log-entry.user { color: #60a5fa; }
-        .log-entry.agent { color: #a78bfa; }
-        .log-entry.success { color: var(--success); }
-        .log-entry.error { color: var(--error); }
-        .log-entry.thinking { color: var(--warning); font-style: italic; }
-
-        .log-prefix {
-            margin-right: 8px;
-            opacity: 0.7;
-        }
-
-        /* Animations */
-        @keyframes spin {
-            100% { transform: rotate(360deg); }
-        }
-
-        @keyframes spin-reverse {
-            100% { transform: rotate(-360deg); }
-        }
-
-        @keyframes pulse {
-            0% { transform: scale(1); opacity: 0.8; }
-            100% { transform: scale(1.05); opacity: 1; }
-        }
-
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(5px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        .typing-cursor::after {
-            content: '█';
-            animation: blink 1s step-end infinite;
-            margin-left: 5px;
-        }
-
-        @keyframes blink {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0; }
-        }
+      }
     </style>
-</head>
-<body>
+  </head>
+  <body>
     <div class="centered-container">
-        <header class="logo-container">
-            <div class="glow-orb"></div>
-            <h1>Sari</h1>
-            <p class="assistant-subtitle">Your personal AI assistant</p>
-        </header>
+      <header class="logo-container">
+        <div class="glow-orb"></div>
+        <h1>Sari</h1>
+        <p class="assistant-subtitle">Your personal AI assistant</p>
+      </header>
 
-        <main class="main-content">
-            <!-- Visualizer -->
-            <section class="visualizer">
-                <div class="core-animation">
-                    <div class="ring outer-ring"></div>
-                    <div class="ring middle-ring"></div>
-                    <div class="ring inner-ring"></div>
-                    <div class="core"></div>
-                </div>
-                <div class="system-status">
-                    <div class="status-indicator online"></div>
-                    <span>Sari is ready</span>
-                </div>
-            </section>
+      <main class="main-content">
+        <!-- Visualizer -->
+        <section class="visualizer">
+          <div class="core-animation">
+            <div class="ring outer-ring"></div>
+            <div class="ring middle-ring"></div>
+            <div class="ring inner-ring"></div>
+            <div class="core"></div>
+          </div>
+          <div class="system-status">
+            <div class="status-indicator online"></div>
+            <span>Sari is ready</span>
+          </div>
+        </section>
 
-            <section class="agent-roster" aria-label="Sari's specialist agents">
-                <div class="agent-chip" data-agent="Planner">Planner</div>
-                <div class="agent-chip" data-agent="Researcher">Researcher</div>
-                <div class="agent-chip" data-agent="Builder">Builder</div>
-                <div class="agent-chip" data-agent="Reviewer">Reviewer</div>
-            </section>
+        <section class="agent-roster" aria-label="Sari's clickable skills">
+          <button
+            type="button"
+            class="agent-chip"
+            data-agent="Planner"
+            title="Toggle Planner skill"
+          >
+            Skill: Planner
+          </button>
+          <button
+            type="button"
+            class="agent-chip"
+            data-agent="Researcher"
+            title="Toggle Researcher skill"
+          >
+            Skill: Researcher
+          </button>
+          <button
+            type="button"
+            class="agent-chip"
+            data-agent="Builder"
+            title="Toggle Builder skill"
+          >
+            Skill: Builder
+          </button>
+          <button
+            type="button"
+            class="agent-chip"
+            data-agent="Reviewer"
+            title="Toggle Reviewer skill"
+          >
+            Skill: Reviewer
+          </button>
+        </section>
 
-            <section class="system-bar" aria-label="Local AI pipeline and Doctor controls">
-                <div class="system-bar-group">
-                    <label for="model-select" style="color: var(--text-muted);">Model:</label>
-                    <select id="model-select" class="model-select" aria-label="Select local AI model">
-                        <option value="">Auto (Local Pipeline)</option>
-                    </select>
-                </div>
-                <div class="system-bar-group">
-                    <span id="doctor-pill" class="doctor-pill">Doctor: checking…</span>
-                    <button type="button" id="doctor-btn" class="mini-btn">Run Doctor</button>
-                    <button type="button" id="clear-btn" class="mini-btn">Clear</button>
-                </div>
-            </section>
+        <section
+          class="system-bar"
+          aria-label="Local AI pipeline and Doctor controls"
+        >
+          <div class="system-bar-group">
+            <label for="model-select" style="color: var(--text-muted)"
+              >Model:</label
+            >
+            <select
+              id="model-select"
+              class="model-select"
+              aria-label="Select local AI model"
+            >
+              <option value="">Auto (Local Pipeline)</option>
+            </select>
+          </div>
+          <div class="system-bar-group">
+            <span id="doctor-pill" class="doctor-pill">Doctor: checking…</span>
+            <button type="button" id="doctor-btn" class="mini-btn">
+              Run Doctor
+            </button>
+            <button type="button" id="plugins-toggle-btn" class="mini-btn">
+              Plugins
+            </button>
+            <button
+              type="button"
+              id="tts-btn"
+              class="mini-btn"
+              title="Toggle spoken replies"
+            >
+              Voice Out: Off
+            </button>
+            <button type="button" id="clear-btn" class="mini-btn">Clear</button>
+          </div>
+        </section>
 
-            <!-- Command Input -->
-            <section class="command-section glass-panel">
-                <form id="command-form" class="input-wrapper">
-                    <svg class="prompt-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                    <input type="text" id="command-input" placeholder="Ask Sari anything, or give her a task..." autocomplete="off" aria-label="Message Sari">
-                    <button type="submit" class="execute-btn" id="execute-btn">Send</button>
-                </form>
-            </section>
+        <section
+          id="plugins-panel"
+          class="plugins-panel"
+          aria-label="App and automation plugins"
+        >
+          <div style="color: var(--text-muted)">
+            Connect any external app or automation webhook (n8n, Zapier, Make,
+            custom API):
+          </div>
+          <form id="plugin-form" class="plugins-form">
+            <input
+              type="text"
+              id="plugin-name"
+              class="plugins-input"
+              placeholder="App / Automation name (e.g. n8n)"
+              required
+            />
+            <input
+              type="url"
+              id="plugin-url"
+              class="plugins-input"
+              placeholder="https://example.com/webhook"
+              required
+            />
+            <button type="submit" class="mini-btn">Connect</button>
+          </form>
+          <div id="plugin-list" class="plugin-list"></div>
+        </section>
 
-            <!-- Terminal -->
-            <section class="card glass-panel terminal-card">
-                <div class="card-header">
-                    <h3>Sari's workspace</h3>
-                    <div class="window-controls">
-                        <span></span><span></span><span></span>
-                    </div>
-                </div>
-                <div class="terminal-container" id="terminal">
-                    <div class="log-entry system">Sari is online. Her specialist agents are ready to help.</div>
-                </div>
-            </section>
-        </main>
+        <!-- Command Input -->
+        <section class="command-section glass-panel">
+          <form id="command-form" class="input-wrapper">
+            <svg
+              class="prompt-icon"
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+            <input
+              type="text"
+              id="command-input"
+              placeholder="Ask Sari anything, or use Voice..."
+              autocomplete="off"
+              aria-label="Message Sari"
+            />
+            <button
+              type="button"
+              class="mini-btn"
+              id="voice-btn"
+              title="Speak voice command"
+            >
+              Mic
+            </button>
+            <button type="submit" class="execute-btn" id="execute-btn">
+              Send
+            </button>
+          </form>
+        </section>
+
+        <!-- Terminal -->
+        <section class="card glass-panel terminal-card">
+          <div class="card-header">
+            <h3>Sari's workspace</h3>
+            <div class="window-controls">
+              <span></span><span></span><span></span>
+            </div>
+          </div>
+          <div class="terminal-container" id="terminal">
+            <div class="log-entry system">
+              Sari is online. Her specialist agents are ready to help.
+            </div>
+          </div>
+        </section>
+      </main>
     </div>
 
     <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const form = document.getElementById('command-form');
-            const input = document.getElementById('command-input');
-            const terminal = document.getElementById('terminal');
-            const core = document.querySelector('.core');
-            const statusIndicator = document.querySelector('.status-indicator');
-            const statusText = document.querySelector('.system-status span');
-            const executeButton = document.getElementById('execute-btn');
-            const agentChips = [...document.querySelectorAll('.agent-chip')];
-            const modelSelect = document.getElementById('model-select');
-            const doctorPill = document.getElementById('doctor-pill');
-            const doctorBtn = document.getElementById('doctor-btn');
-            const clearBtn = document.getElementById('clear-btn');
-            const apiBase = window.location.protocol === 'file:' ? 'http://localhost:5000' : '';
-            const chatHistory = [];
+      document.addEventListener("DOMContentLoaded", () => {
+        const form = document.getElementById("command-form");
+        const input = document.getElementById("command-input");
+        const terminal = document.getElementById("terminal");
+        const core = document.querySelector(".core");
+        const statusIndicator = document.querySelector(".status-indicator");
+        const statusText = document.querySelector(".system-status span");
+        const executeButton = document.getElementById("execute-btn");
+        const agentChips = [...document.querySelectorAll(".agent-chip")];
+        const modelSelect = document.getElementById("model-select");
+        const doctorPill = document.getElementById("doctor-pill");
+        const doctorBtn = document.getElementById("doctor-btn");
+        const pluginsToggleBtn = document.getElementById("plugins-toggle-btn");
+        const pluginsPanel = document.getElementById("plugins-panel");
+        const pluginForm = document.getElementById("plugin-form");
+        const pluginName = document.getElementById("plugin-name");
+        const pluginUrl = document.getElementById("plugin-url");
+        const pluginList = document.getElementById("plugin-list");
+        const voiceBtn = document.getElementById("voice-btn");
+        const ttsBtn = document.getElementById("tts-btn");
+        const clearBtn = document.getElementById("clear-btn");
+        const apiBase =
+          window.location.protocol === "file:" ? "http://localhost:5000" : "";
+        const chatHistory = [];
+        const selectedSkills = new Set();
+        let voiceOutEnabled = false;
 
-            async function syncSystemStatus() {
-                try {
-                    const [modelsRes, doctorRes] = await Promise.all([
-                        fetch(`${apiBase}/api/models`),
-                        fetch(`${apiBase}/api/doctor`)
-                    ]);
-                    if (modelsRes.ok) {
-                        const modelsData = await modelsRes.json();
-                        const current = modelSelect.value;
-                        modelSelect.innerHTML = '<option value="">Auto (Local Pipeline)</option>';
-                        for (const m of (modelsData.local || [])) {
-                            const opt = document.createElement('option');
-                            opt.value = m.name;
-                            opt.textContent = `${m.provider}: ${m.name}`;
-                            modelSelect.appendChild(opt);
-                        }
-                        if (current) modelSelect.value = current;
-                    }
-                    if (doctorRes.ok) {
-                        const doc = await doctorRes.json();
-                        doctorPill.textContent = `Doctor: ${doc.status}`;
-                        doctorPill.className = `doctor-pill ${doc.status === 'healthy' ? 'healthy' : 'degraded'}`;
-                    }
-                } catch {
-                    doctorPill.textContent = 'Doctor: offline';
-                    doctorPill.className = 'doctor-pill degraded';
-                }
+        agentChips.forEach((chip) => {
+          chip.addEventListener("click", () => {
+            const skill = chip.dataset.agent;
+            if (selectedSkills.has(skill)) {
+              selectedSkills.delete(skill);
+              chip.classList.remove("active");
+            } else {
+              selectedSkills.add(skill);
+              chip.classList.add("active");
             }
-
-            doctorBtn.addEventListener('click', async () => {
-                doctorBtn.disabled = true;
-                doctorPill.textContent = 'Doctor: running…';
-                try {
-                    const res = await fetch(`${apiBase}/api/doctor/run`, { method: 'POST' });
-                    const doc = await res.json();
-                    doctorPill.textContent = `Doctor: ${doc.status}`;
-                    doctorPill.className = `doctor-pill ${doc.status === 'healthy' ? 'healthy' : 'degraded'}`;
-                    appendLog(`[DOCTOR] Status: ${doc.status} | Local models: ${(doc.localModels || []).map(m => m.name).join(', ') || 'none'}`, doc.status === 'healthy' ? 'success' : 'agent');
-                    await syncSystemStatus();
-                } catch {
-                    appendLog('[DOCTOR] Could not reach backend.', 'error');
-                } finally {
-                    doctorBtn.disabled = false;
-                }
-            });
-
-            clearBtn.addEventListener('click', () => {
-                chatHistory.length = 0;
-                setActiveAgents([]);
-                terminal.innerHTML = '<div class="log-entry system">Sari is online. Her specialist agents are ready to help.</div>';
-            });
-
-            syncSystemStatus();
-
-            form.addEventListener('submit', async (e) => {
-                e.preventDefault();
-                
-                const command = input.value.trim();
-                if (!command) return;
-
-                // Reset input
-                input.value = '';
-                input.disabled = true;
-                executeButton.disabled = true;
-
-                // Log user command
-                appendLog(`[USER] ${command}`, 'user');
-
-                try {
-                    setAgentState('busy');
-                    await coordinateTask(command);
-                } catch (error) {
-                    appendLog('Sari could not process that task. Please try again.', 'error');
-                    console.error(error);
-                } finally {
-                    setAgentState('idle');
-                    input.disabled = false;
-                    executeButton.disabled = false;
-                    input.focus();
-                }
-            });
-
-            function setAgentState(state) {
-                if (state === 'busy') {
-                    core.classList.add('active');
-                    statusIndicator.className = 'status-indicator busy';
-                    statusText.textContent = 'Sari is coordinating agents…';
-                } else {
-                    core.classList.remove('active');
-                    statusIndicator.className = 'status-indicator online';
-                    statusText.textContent = 'Sari is ready';
-                }
-            }
-
-            async function coordinateTask(command) {
-                const thinkingId = appendLog('Sari is understanding your request and assigning the right specialists…', 'thinking typing-cursor');
-
-                const response = await fetch(`${apiBase}/api/chat`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        command,
-                        model: modelSelect.value || undefined,
-                        history: chatHistory.slice(-10)
-                    })
-                });
-
-                const rawText = await response.text();
-                let data = {};
-                try {
-                    data = rawText ? JSON.parse(rawText) : {};
-                } catch {
-                    data = { error: rawText || `HTTP ${response.status}` };
-                }
-                removeCursor(thinkingId);
-
-                if (!response.ok) {
-                    throw new Error(data.error || 'Backend request failed');
-                }
-
-                const agents = Array.isArray(data.agents) ? data.agents : selectAgents(command);
-                setActiveAgents(agents);
-                appendLog(`Sari assigned: ${agents.join(', ')}${data.provider ? ` [${data.provider}]` : ''}.`, 'agent');
-                appendLog(data.reply, 'success');
-                chatHistory.push({ role: 'user', text: command }, { role: 'assistant', text: data.reply });
-                if (chatHistory.length > 20) chatHistory.splice(0, chatHistory.length - 20);
-            }
-
-            function selectAgents(command) {
-                const request = command.toLowerCase();
-                const agents = ['Planner'];
-                if (/research|find|compare|latest|news|search/.test(request)) agents.push('Researcher');
-                if (/build|create|code|fix|implement|write/.test(request)) agents.push('Builder');
-                if (/review|check|audit|test|secure/.test(request)) agents.push('Reviewer');
-                return agents;
-            }
-
-            function setActiveAgents(agents) {
-                agentChips.forEach(chip => chip.classList.toggle('active', agents.includes(chip.dataset.agent)));
-            }
-
-            function appendLog(message, className) {
-                const entry = document.createElement('div');
-                entry.className = `log-entry ${className}`;
-                entry.textContent = message;
-                const id = `log-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-                entry.id = id;
-                
-                terminal.appendChild(entry);
-                while (terminal.children.length > 100) {
-                    terminal.removeChild(terminal.firstElementChild);
-                }
-                terminal.scrollTop = terminal.scrollHeight;
-                
-                return id;
-            }
-
-            function removeCursor(id) {
-                const el = document.getElementById(id);
-                if (el) el.classList.remove('typing-cursor');
-            }
+          });
         });
+
+        pluginsToggleBtn.addEventListener("click", () => {
+          pluginsPanel.classList.toggle("open");
+          if (pluginsPanel.classList.contains("open")) loadPluginsUI();
+        });
+
+        async function loadPluginsUI() {
+          try {
+            const res = await fetch(`${apiBase}/api/plugins`);
+            if (!res.ok) return;
+            const data = await res.json();
+            pluginList.innerHTML = "";
+            for (const p of data.plugins || []) {
+              const tag = document.createElement("span");
+              tag.className = "plugin-tag";
+              tag.textContent = `${p.name} `;
+              const rm = document.createElement("button");
+              rm.type = "button";
+              rm.textContent = "×";
+              rm.title = `Disconnect ${p.name}`;
+              rm.addEventListener("click", async () => {
+                await fetch(
+                  `${apiBase}/api/plugins?id=${encodeURIComponent(p.id)}`,
+                  { method: "DELETE" },
+                );
+                loadPluginsUI();
+              });
+              tag.appendChild(rm);
+              pluginList.appendChild(tag);
+            }
+          } catch {}
+        }
+
+        pluginForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const name = pluginName.value.trim();
+          const url = pluginUrl.value.trim();
+          if (!name || !url) return;
+          const res = await fetch(`${apiBase}/api/plugins`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, url }),
+          });
+          if (res.ok) {
+            pluginName.value = "";
+            pluginUrl.value = "";
+            appendLog(`[PLUGIN] Connected "${name}" (${url})`, "success");
+            loadPluginsUI();
+          }
+        });
+
+        ttsBtn.addEventListener("click", () => {
+          voiceOutEnabled = !voiceOutEnabled;
+          ttsBtn.textContent = `Voice Out: ${voiceOutEnabled ? "On" : "Off"}`;
+        });
+
+        const SpeechRecognition =
+          window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+          voiceBtn.disabled = true;
+          voiceBtn.title = "Voice recognition not supported in this browser";
+        } else {
+          const recognition = new SpeechRecognition();
+          recognition.lang = "en-IN";
+          recognition.interimResults = false;
+          recognition.onstart = () => {
+            voiceBtn.classList.add("listening");
+            voiceBtn.textContent = "Listening…";
+          };
+          recognition.onend = () => {
+            voiceBtn.classList.remove("listening");
+            voiceBtn.textContent = "Mic";
+          };
+          recognition.onresult = (event) => {
+            const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+            if (transcript) {
+              input.value = transcript;
+              form.requestSubmit();
+            }
+          };
+          voiceBtn.addEventListener("click", () => {
+            try {
+              recognition.start();
+            } catch {
+              recognition.stop();
+            }
+          });
+        }
+
+        async function syncSystemStatus() {
+          try {
+            const [modelsRes, doctorRes] = await Promise.all([
+              fetch(`${apiBase}/api/models`),
+              fetch(`${apiBase}/api/doctor`),
+            ]);
+            if (modelsRes.ok) {
+              const modelsData = await modelsRes.json();
+              const current = modelSelect.value;
+              modelSelect.innerHTML =
+                '<option value="">Auto (Local Pipeline)</option>';
+              for (const m of modelsData.local || []) {
+                const opt = document.createElement("option");
+                opt.value = m.name;
+                opt.textContent = `${m.provider}: ${m.name}`;
+                modelSelect.appendChild(opt);
+              }
+              if (current) modelSelect.value = current;
+            }
+            if (doctorRes.ok) {
+              const doc = await doctorRes.json();
+              doctorPill.textContent = `Doctor: ${doc.status}`;
+              doctorPill.className = `doctor-pill ${doc.status === "healthy" ? "healthy" : "degraded"}`;
+            }
+          } catch {
+            doctorPill.textContent = "Doctor: offline";
+            doctorPill.className = "doctor-pill degraded";
+          }
+        }
+
+        doctorBtn.addEventListener("click", async () => {
+          doctorBtn.disabled = true;
+          doctorPill.textContent = "Doctor: running…";
+          try {
+            const res = await fetch(`${apiBase}/api/doctor/run`, {
+              method: "POST",
+            });
+            const doc = await res.json();
+            doctorPill.textContent = `Doctor: ${doc.status}`;
+            doctorPill.className = `doctor-pill ${doc.status === "healthy" ? "healthy" : "degraded"}`;
+            appendLog(
+              `[DOCTOR] Status: ${doc.status} | Local models: ${(doc.localModels || []).map((m) => m.name).join(", ") || "none"}`,
+              doc.status === "healthy" ? "success" : "agent",
+            );
+            await syncSystemStatus();
+          } catch {
+            appendLog("[DOCTOR] Could not reach backend.", "error");
+          } finally {
+            doctorBtn.disabled = false;
+          }
+        });
+
+        clearBtn.addEventListener("click", () => {
+          chatHistory.length = 0;
+          setActiveAgents([]);
+          terminal.innerHTML =
+            '<div class="log-entry system">Sari is online. Her specialist agents are ready to help.</div>';
+        });
+
+        syncSystemStatus();
+
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+
+          const command = input.value.trim();
+          if (!command) return;
+
+          // Reset input
+          input.value = "";
+          input.disabled = true;
+          executeButton.disabled = true;
+
+          // Log user command
+          appendLog(`[USER] ${command}`, "user");
+
+          try {
+            setAgentState("busy");
+            await coordinateTask(command);
+          } catch (error) {
+            appendLog(
+              "Sari could not process that task. Please try again.",
+              "error",
+            );
+            console.error(error);
+          } finally {
+            setAgentState("idle");
+            input.disabled = false;
+            executeButton.disabled = false;
+            input.focus();
+          }
+        });
+
+        function setAgentState(state) {
+          if (state === "busy") {
+            core.classList.add("active");
+            statusIndicator.className = "status-indicator busy";
+            statusText.textContent = "Sari is coordinating agents…";
+          } else {
+            core.classList.remove("active");
+            statusIndicator.className = "status-indicator online";
+            statusText.textContent = "Sari is ready";
+          }
+        }
+
+        async function coordinateTask(command) {
+          const thinkingId = appendLog(
+            "Sari is understanding your request and assigning the right specialists…",
+            "thinking typing-cursor",
+          );
+
+          const response = await fetch(`${apiBase}/api/chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              command,
+              model: modelSelect.value || undefined,
+              skills: selectedSkills.size ? [...selectedSkills] : undefined,
+              history: chatHistory.slice(-10),
+            }),
+          });
+
+          const rawText = await response.text();
+          let data = {};
+          try {
+            data = rawText ? JSON.parse(rawText) : {};
+          } catch {
+            data = { error: rawText || `HTTP ${response.status}` };
+          }
+          removeCursor(thinkingId);
+
+          if (!response.ok) {
+            throw new Error(data.error || "Backend request failed");
+          }
+
+          const agents = Array.isArray(data.agents)
+            ? data.agents
+            : selectAgents(command);
+          setActiveAgents(agents);
+          appendLog(
+            `Sari assigned: ${agents.join(", ")}${data.provider ? ` [${data.provider}]` : ""}.`,
+            "agent",
+          );
+          appendLog(data.reply, "success");
+          if (voiceOutEnabled && "speechSynthesis" in window) {
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(
+              new SpeechSynthesisUtterance(data.reply),
+            );
+          }
+          chatHistory.push(
+            { role: "user", text: command },
+            { role: "assistant", text: data.reply },
+          );
+          if (chatHistory.length > 20)
+            chatHistory.splice(0, chatHistory.length - 20);
+        }
+
+        function selectAgents(command) {
+          const request = command.toLowerCase();
+          const agents = ["Planner"];
+          if (/research|find|compare|latest|news|search/.test(request))
+            agents.push("Researcher");
+          if (/build|create|code|fix|implement|write/.test(request))
+            agents.push("Builder");
+          if (/review|check|audit|test|secure/.test(request))
+            agents.push("Reviewer");
+          return agents;
+        }
+
+        function setActiveAgents(agents) {
+          agentChips.forEach((chip) =>
+            chip.classList.toggle(
+              "active",
+              agents.includes(chip.dataset.agent),
+            ),
+          );
+        }
+
+        function appendLog(message, className) {
+          const entry = document.createElement("div");
+          entry.className = `log-entry ${className}`;
+          entry.textContent = message;
+          const id = `log-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+          entry.id = id;
+
+          terminal.appendChild(entry);
+          while (terminal.children.length > 100) {
+            terminal.removeChild(terminal.firstElementChild);
+          }
+          terminal.scrollTop = terminal.scrollHeight;
+
+          return id;
+        }
+
+        function removeCursor(id) {
+          const el = document.getElementById(id);
+          if (el) el.classList.remove("typing-cursor");
+        }
+      });
     </script>
-</body>
+  </body>
 </html>

@@ -13,8 +13,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT !== undefined ? Number(process.env.PORT) : 5000;
 const HTML_PATH = path.join(__dirname, "NexusAIAgent.html");
 const ENV_PATH = path.join(__dirname, ".env");
-const OLLAMA_BASE = normalizeBaseUrl(process.env.OLLAMA_HOST, "http://127.0.0.1:11434");
-const LMSTUDIO_BASE = normalizeBaseUrl(process.env.LMSTUDIO_HOST, "http://127.0.0.1:1234");
+const PLUGINS_PATH = path.join(__dirname, "plugins.json");
+const OLLAMA_BASE = normalizeBaseUrl(
+  process.env.OLLAMA_HOST,
+  "http://127.0.0.1:11434",
+);
+const LMSTUDIO_BASE = normalizeBaseUrl(
+  process.env.LMSTUDIO_HOST,
+  "http://127.0.0.1:1234",
+);
 const MAX_BODY_BYTES = 64 * 1024;
 const FETCH_TIMEOUT_MS = 30000;
 
@@ -30,7 +37,8 @@ if (fs.existsSync(ENV_PATH)) {
 export function selectAgents(command) {
   const req = command.toLowerCase();
   const agents = ["Planner"];
-  if (/research|find|compare|latest|news|search/.test(req)) agents.push("Researcher");
+  if (/research|find|compare|latest|news|search/.test(req))
+    agents.push("Researcher");
   if (/build|create|code|fix|implement|write/.test(req)) agents.push("Builder");
   if (/review|check|audit|test|secure/.test(req)) agents.push("Reviewer");
   return agents;
@@ -45,7 +53,7 @@ function sanitizeHistory(history) {
         typeof m === "object" &&
         (m.role === "user" || m.role === "assistant") &&
         typeof m.text === "string" &&
-        m.text.trim().length > 0
+        m.text.trim().length > 0,
     )
     .slice(-10)
     .map((m) => ({ role: m.role, text: m.text.slice(0, 4000) }));
@@ -58,9 +66,20 @@ async function getAvailableOllamaModels() {
     });
     if (!res.ok) return [];
     const data = await res.json();
-    const names = Array.isArray(data?.models) ? data.models.map((m) => m.name).filter(Boolean) : [];
-    const preferred = [process.env.OLLAMA_MODEL, "gemma3:4b", "llama3.2:3b-64k", "llama3.2:3b-32k", "llama3.2:3b-8k"].filter(Boolean);
-    return [...new Set([...preferred.filter((m) => names.includes(m)), ...names])];
+    const names = Array.isArray(data?.models)
+      ? data.models.map((m) => m.name).filter(Boolean)
+      : [];
+    const preferred = [
+      process.env.OLLAMA_MODEL,
+      "llama3.2:3b",
+      "llama3.2:3b-8k",
+      "gemma3:4b",
+      "llama3.2:3b-32k",
+      "llama3.2:3b-64k",
+    ].filter(Boolean);
+    return [
+      ...new Set([...preferred.filter((m) => names.includes(m)), ...names]),
+    ];
   } catch {
     return [];
   }
@@ -70,9 +89,10 @@ async function callOllama(prompt, agents, history = [], preferredModel = "") {
   const models = await getAvailableOllamaModels();
   if (models.length === 0) return null;
 
-  const ordered = preferredModel && models.includes(preferredModel)
-    ? [preferredModel, ...models.filter((m) => m !== preferredModel)]
-    : models;
+  const ordered =
+    preferredModel && models.includes(preferredModel)
+      ? [preferredModel, ...models.filter((m) => m !== preferredModel)]
+      : models;
 
   const systemPrompt = `You are Sari, a personal AI assistant coordinating specialist agents (${agents.join(", ")}). Give a concise, helpful, grounded response.`;
   const messages = [
@@ -150,7 +170,10 @@ async function callGemini(prompt, agents, history = [], overrideKey = "") {
       role: m.role === "assistant" ? "model" : "user",
       parts: [{ text: m.text }],
     })),
-    { role: "user", parts: [{ text: `${systemPrompt}\n\nUser request: ${prompt}` }] },
+    {
+      role: "user",
+      parts: [{ text: `${systemPrompt}\n\nUser request: ${prompt}` }],
+    },
   ];
 
   const res = await fetch(
@@ -163,7 +186,7 @@ async function callGemini(prompt, agents, history = [], overrideKey = "") {
       },
       body: JSON.stringify({ contents }),
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    }
+    },
   );
 
   if (!res.ok) {
@@ -219,7 +242,8 @@ function corsHeaders(req) {
   return {
     "Access-Control-Allow-Origin": allowedOrigin,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, x-gemini-api-key, x-webhook-secret",
+    "Access-Control-Allow-Headers":
+      "Content-Type, x-gemini-api-key, x-webhook-secret",
   };
 }
 
@@ -253,6 +277,99 @@ async function readJsonBody(req) {
   }
 }
 
+function loadPlugins() {
+  try {
+    if (!fs.existsSync(PLUGINS_PATH)) return [];
+    const data = JSON.parse(fs.readFileSync(PLUGINS_PATH, "utf8"));
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePlugins(plugins) {
+  fs.writeFileSync(PLUGINS_PATH, JSON.stringify(plugins, null, 2), "utf8");
+}
+
+function dispatchPlugins(eventPayload) {
+  const plugins = loadPlugins().filter(
+    (p) => p && p.enabled && /^https?:\/\//i.test(p.url),
+  );
+  for (const plugin of plugins) {
+    fetch(plugin.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plugin: plugin.name, ...eventPayload }),
+      signal: AbortSignal.timeout(8000),
+    }).catch((err) => {
+      console.warn(
+        `Plugin webhook "${plugin.name}" failed:`,
+        err instanceof Error ? err.message : err,
+      );
+    });
+  }
+  return plugins.length;
+}
+
+async function runAiPipeline({
+  command,
+  agents,
+  history = [],
+  preferredModel = "",
+  overrideKey = "",
+}) {
+  let reply = null;
+  let provider = "local-fallback";
+  const warnings = [];
+
+  if (!overrideKey) {
+    const ollamaResult = await callOllama(
+      command,
+      agents,
+      history,
+      preferredModel,
+    );
+    if (ollamaResult) {
+      reply = ollamaResult.reply;
+      provider = ollamaResult.provider;
+    }
+
+    if (!reply) {
+      const lmResult = await callLMStudio(command, agents, history);
+      if (lmResult) {
+        reply = lmResult.reply;
+        provider = lmResult.provider;
+      }
+    }
+  }
+
+  if (!reply) {
+    try {
+      reply = await callGemini(command, agents, history, overrideKey);
+      if (reply) provider = "gemini";
+    } catch (e) {
+      console.warn("Gemini fallback:", e instanceof Error ? e.message : e);
+      warnings.push("Gemini unavailable");
+    }
+  }
+
+  if (!reply) {
+    try {
+      reply = await callOpenAI(command, agents, history);
+      if (reply) provider = "openai";
+    } catch (e) {
+      console.warn("OpenAI fallback:", e instanceof Error ? e.message : e);
+      warnings.push("OpenAI unavailable");
+    }
+  }
+
+  if (!reply) {
+    reply = `Sari backend received "${command.trim()}" (agents: ${agents.join(", ")}). Start Ollama or set GEMINI_API_KEY / OPENAI_API_KEY in .env to enable live LLM responses.`;
+  }
+
+  return { reply, provider, warnings };
+}
+
 export function createAppServer() {
   return http.createServer(async (req, res) => {
     const pathname = new URL(req.url || "/", "http://localhost").pathname;
@@ -262,7 +379,10 @@ export function createAppServer() {
       return res.end();
     }
 
-    if (req.method === "GET" && (pathname === "/" || pathname === "/NexusAIAgent.html")) {
+    if (
+      req.method === "GET" &&
+      (pathname === "/" || pathname === "/NexusAIAgent.html")
+    ) {
       try {
         const html = fs.readFileSync(HTML_PATH, "utf8");
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -293,8 +413,12 @@ export function createAppServer() {
       return sendJson(req, res, 200, {
         local: ollamaModels.map((name) => ({ provider: "ollama", name })),
         cloud: [
-          ...(process.env.GEMINI_API_KEY ? [{ provider: "gemini", name: "gemini-3.5-flash-lite" }] : []),
-          ...(process.env.OPENAI_API_KEY ? [{ provider: "openai", name: "gpt-4o-mini" }] : []),
+          ...(process.env.GEMINI_API_KEY
+            ? [{ provider: "gemini", name: "gemini-3.5-flash-lite" }]
+            : []),
+          ...(process.env.OPENAI_API_KEY
+            ? [{ provider: "openai", name: "gpt-4o-mini" }]
+            : []),
         ],
       });
     }
@@ -308,78 +432,97 @@ export function createAppServer() {
       return sendJson(req, res, 200, report);
     }
 
+    if (req.method === "GET" && pathname === "/api/plugins") {
+      return sendJson(req, res, 200, { plugins: loadPlugins() });
+    }
+
+    if (req.method === "POST" && pathname === "/api/plugins") {
+      let parsed;
+      try {
+        parsed = await readJsonBody(req);
+      } catch (err) {
+        return sendJson(req, res, err.statusCode || 400, {
+          error: err.message,
+        });
+      }
+      const name = typeof parsed.name === "string" ? parsed.name.trim() : "";
+      const url = typeof parsed.url === "string" ? parsed.url.trim() : "";
+      if (!name || !/^https?:\/\//i.test(url)) {
+        return sendJson(req, res, 400, {
+          error: "Valid 'name' and http(s) 'url' are required.",
+        });
+      }
+      const plugins = loadPlugins();
+      const plugin = {
+        id: `plg-${Date.now().toString(36)}`,
+        name,
+        url,
+        enabled: parsed.enabled !== false,
+      };
+      plugins.push(plugin);
+      savePlugins(plugins);
+      return sendJson(req, res, 201, { plugin, plugins });
+    }
+
+    if (req.method === "DELETE" && pathname === "/api/plugins") {
+      const id =
+        new URL(req.url || "/", "http://localhost").searchParams.get("id") ||
+        "";
+      const plugins = loadPlugins().filter((p) => p.id !== id);
+      savePlugins(plugins);
+      return sendJson(req, res, 200, { plugins });
+    }
+
     if (req.method === "POST" && pathname === "/api/chat") {
       let parsed;
       try {
         parsed = await readJsonBody(req);
       } catch (err) {
-        return sendJson(req, res, err.statusCode || 400, { error: err.message });
+        return sendJson(req, res, err.statusCode || 400, {
+          error: err.message,
+        });
       }
 
       try {
-        const { command, history, model: preferredModel } = parsed;
+        const { command, history, model: preferredModel, skills } = parsed;
         if (!command || typeof command !== "string" || !command.trim()) {
-          return sendJson(req, res, 400, { error: "Missing 'command' string." });
+          return sendJson(req, res, 400, {
+            error: "Missing 'command' string.",
+          });
         }
 
         const safeHistory = sanitizeHistory(history);
-        const overrideKey = String(req.headers["x-gemini-api-key"] || "").trim();
-        const agents = selectAgents(command);
-        let reply = null;
-        let provider = "local-fallback";
-        const warnings = [];
+        const overrideKey = String(
+          req.headers["x-gemini-api-key"] || "",
+        ).trim();
+        const explicitSkills = Array.isArray(skills)
+          ? skills.filter((s) => typeof s === "string" && s.trim())
+          : [];
+        const agents =
+          explicitSkills.length > 0 ? explicitSkills : selectAgents(command);
+        const { reply, provider, warnings } = await runAiPipeline({
+          command,
+          agents,
+          history: safeHistory,
+          preferredModel:
+            typeof preferredModel === "string" ? preferredModel : "",
+          overrideKey,
+        });
 
-        if (!overrideKey) {
-          const ollamaResult = await callOllama(
-            command,
-            agents,
-            safeHistory,
-            typeof preferredModel === "string" ? preferredModel : ""
-          );
-          if (ollamaResult) {
-            reply = ollamaResult.reply;
-            provider = ollamaResult.provider;
-          }
-
-          if (!reply) {
-            const lmResult = await callLMStudio(command, agents, safeHistory);
-            if (lmResult) {
-              reply = lmResult.reply;
-              provider = lmResult.provider;
-            }
-          }
-        }
-
-        if (!reply) {
-          try {
-            reply = await callGemini(command, agents, safeHistory, overrideKey);
-            if (reply) provider = "gemini";
-          } catch (e) {
-            const msg = e instanceof Error ? e.message : String(e);
-            console.warn("Gemini fallback:", msg);
-            warnings.push("Gemini unavailable");
-          }
-        }
-
-        if (!reply) {
-          try {
-            reply = await callOpenAI(command, agents, safeHistory);
-            if (reply) provider = "openai";
-          } catch (e) {
-            const msg = e instanceof Error ? e.message : String(e);
-            console.warn("OpenAI fallback:", msg);
-            warnings.push("OpenAI unavailable");
-          }
-        }
-
-        if (!reply) {
-          reply = `Sari backend received "${command.trim()}" (agents: ${agents.join(", ")}). Start Ollama or set GEMINI_API_KEY / OPENAI_API_KEY in .env to enable live LLM responses.`;
-        }
+        const pluginsTriggered = dispatchPlugins({
+          event: "sari.chat",
+          command: command.trim(),
+          agents,
+          reply,
+          provider,
+          timestamp: new Date().toISOString(),
+        });
 
         return sendJson(req, res, 200, {
           agents,
           reply,
           provider,
+          pluginsTriggered,
           ...(warnings.length ? { warnings } : {}),
         });
       } catch (err) {
@@ -400,12 +543,18 @@ export function createAppServer() {
       try {
         parsed = await readJsonBody(req);
       } catch (err) {
-        return sendJson(req, res, err.statusCode || 400, { error: err.message });
+        return sendJson(req, res, err.statusCode || 400, {
+          error: err.message,
+        });
       }
 
       try {
         const rawCommand =
-          parsed.command ?? parsed.prompt ?? parsed.text ?? parsed.message ?? "";
+          parsed.command ??
+          parsed.prompt ??
+          parsed.text ??
+          parsed.message ??
+          "";
         const command = typeof rawCommand === "string" ? rawCommand.trim() : "";
         if (!command) {
           return sendJson(req, res, 400, {
@@ -413,41 +562,20 @@ export function createAppServer() {
           });
         }
 
-        const event = typeof parsed.event === "string" && parsed.event ? parsed.event : "ai.request";
-        const preferredModel = typeof parsed.model === "string" ? parsed.model : "";
+        const event =
+          typeof parsed.event === "string" && parsed.event
+            ? parsed.event
+            : "ai.request";
+        const preferredModel =
+          typeof parsed.model === "string" ? parsed.model : "";
         const safeHistory = sanitizeHistory(parsed.history);
         const agents = selectAgents(command);
-
-        let reply = null;
-        let provider = "local-fallback";
-
-        const ollamaResult = await callOllama(command, agents, safeHistory, preferredModel);
-        if (ollamaResult) {
-          reply = ollamaResult.reply;
-          provider = ollamaResult.provider;
-        }
-        if (!reply) {
-          const lmResult = await callLMStudio(command, agents, safeHistory);
-          if (lmResult) {
-            reply = lmResult.reply;
-            provider = lmResult.provider;
-          }
-        }
-        if (!reply) {
-          try {
-            reply = await callGemini(command, agents, safeHistory);
-            if (reply) provider = "gemini";
-          } catch {}
-        }
-        if (!reply) {
-          try {
-            reply = await callOpenAI(command, agents, safeHistory);
-            if (reply) provider = "openai";
-          } catch {}
-        }
-        if (!reply) {
-          reply = `Sari webhook processed "${command}" (agents: ${agents.join(", ")}).`;
-        }
+        const { reply, provider } = await runAiPipeline({
+          command,
+          agents,
+          history: safeHistory,
+          preferredModel,
+        });
 
         const payload = {
           ok: true,
@@ -459,7 +587,8 @@ export function createAppServer() {
         };
 
         const callbackUrl =
-          typeof parsed.callbackUrl === "string" && /^https?:\/\//i.test(parsed.callbackUrl)
+          typeof parsed.callbackUrl === "string" &&
+          /^https?:\/\//i.test(parsed.callbackUrl)
             ? parsed.callbackUrl
             : process.env.WEBHOOK_CALLBACK_URL || "";
 
@@ -475,7 +604,10 @@ export function createAppServer() {
             body: JSON.stringify(payload),
             signal: AbortSignal.timeout(10000),
           }).catch((err) => {
-            console.warn("Webhook callback error:", err instanceof Error ? err.message : err);
+            console.warn(
+              "Webhook callback error:",
+              err instanceof Error ? err.message : err,
+            );
           });
         }
 
@@ -492,7 +624,10 @@ export function createAppServer() {
   });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   startDoctorLoop();
   const server = createAppServer();
   server.listen(PORT, () => {

@@ -11,8 +11,14 @@ function normalizeBaseUrl(raw, fallback) {
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const OLLAMA_BASE = normalizeBaseUrl(process.env.OLLAMA_HOST, "http://127.0.0.1:11434");
-const LMSTUDIO_BASE = normalizeBaseUrl(process.env.LMSTUDIO_HOST, "http://127.0.0.1:1234");
+const OLLAMA_BASE = normalizeBaseUrl(
+  process.env.OLLAMA_HOST,
+  "http://127.0.0.1:11434",
+);
+const LMSTUDIO_BASE = normalizeBaseUrl(
+  process.env.LMSTUDIO_HOST,
+  "http://127.0.0.1:1234",
+);
 
 let lastReport = {
   status: "initializing",
@@ -25,7 +31,9 @@ let lastReport = {
 async function checkNodeSyntax(file) {
   const fullPath = path.join(__dirname, file);
   try {
-    await execFileAsync(process.execPath, ["--check", fullPath], { timeout: 5000 });
+    await execFileAsync(process.execPath, ["--check", fullPath], {
+      timeout: 5000,
+    });
     return { name: `syntax:${file}`, ok: true, detail: "valid ESM syntax" };
   } catch (err) {
     return {
@@ -43,7 +51,9 @@ async function fetchLocalOllamaModels() {
     });
     if (!res.ok) return { ok: false, models: [] };
     const data = await res.json();
-    const models = Array.isArray(data?.models) ? data.models.map((m) => m.name).filter(Boolean) : [];
+    const models = Array.isArray(data?.models)
+      ? data.models.map((m) => m.name).filter(Boolean)
+      : [];
     return { ok: true, models };
   } catch {
     return { ok: false, models: [] };
@@ -57,7 +67,9 @@ async function fetchLMStudioModels() {
     });
     if (!res.ok) return { ok: false, models: [] };
     const data = await res.json();
-    const models = Array.isArray(data?.data) ? data.data.map((m) => m.id).filter(Boolean) : [];
+    const models = Array.isArray(data?.data)
+      ? data.data.map((m) => m.id).filter(Boolean)
+      : [];
     return { ok: true, models };
   } catch {
     return { ok: false, models: [] };
@@ -67,7 +79,12 @@ async function fetchLMStudioModels() {
 async function tryHealOllama() {
   const candidates = [
     "ollama",
-    path.join(process.env.LOCALAPPDATA || "", "Programs", "Ollama", "ollama.exe"),
+    path.join(
+      process.env.LOCALAPPDATA || "",
+      "Programs",
+      "Ollama",
+      "ollama.exe",
+    ),
   ].filter(Boolean);
 
   for (const bin of candidates) {
@@ -120,14 +137,18 @@ export async function runDoctor({ autoHeal = true } = {}) {
   checks.push({
     name: "local:ollama",
     ok: ollama.ok,
-    detail: ollama.ok ? `${ollama.models.length} model(s): ${ollama.models.join(", ")}` : "offline",
+    detail: ollama.ok
+      ? `${ollama.models.length} model(s): ${ollama.models.join(", ")}`
+      : "offline",
   });
 
   const lmstudio = await fetchLMStudioModels();
   checks.push({
     name: "local:lmstudio",
     ok: lmstudio.ok,
-    detail: lmstudio.ok ? `${lmstudio.models.length} model(s)` : "offline (optional)",
+    detail: lmstudio.ok
+      ? `${lmstudio.models.length} model(s)`
+      : "offline (optional)",
     optional: true,
   });
 
@@ -153,11 +174,17 @@ export function getDoctorReport() {
 
 export function startDoctorLoop(intervalMs = 60_000) {
   runDoctor({ autoHeal: true }).catch((err) => {
-    console.warn("Doctor initial check error:", err instanceof Error ? err.message : err);
+    console.warn(
+      "Doctor initial check error:",
+      err instanceof Error ? err.message : err,
+    );
   });
   const timer = setInterval(() => {
     runDoctor({ autoHeal: true }).catch((err) => {
-      console.warn("Doctor loop error:", err instanceof Error ? err.message : err);
+      console.warn(
+        "Doctor loop error:",
+        err instanceof Error ? err.message : err,
+      );
     });
   }, intervalMs);
   timer.unref();

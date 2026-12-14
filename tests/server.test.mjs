@@ -93,9 +93,15 @@ test("MCP server handles initialize, ping, tools/list, and parse errors", async 
     }
   });
 
-  child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }) + "\n");
-  child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "ping" }) + "\n");
-  child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/list" }) + "\n");
+  child.stdin.write(
+    JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }) + "\n",
+  );
+  child.stdin.write(
+    JSON.stringify({ jsonrpc: "2.0", id: 2, method: "ping" }) + "\n",
+  );
+  child.stdin.write(
+    JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/list" }) + "\n",
+  );
   child.stdin.write("{invalid-json\n");
   child.stdin.end();
 
