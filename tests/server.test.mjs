@@ -8,6 +8,7 @@ test("selectAgents assigns Planner and keyword specialists", () => {
   assert.deepEqual(selectAgents("research build and review"), [
     "Planner",
     "Researcher",
+    "DeepSearch",
     "Builder",
     "Reviewer",
   ]);
