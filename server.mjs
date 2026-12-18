@@ -37,11 +37,81 @@ if (fs.existsSync(ENV_PATH)) {
 export function selectAgents(command) {
   const req = command.toLowerCase();
   const agents = ["Planner"];
-  if (/research|find|compare|latest|news|search/.test(req))
-    agents.push("Researcher");
+  if (/research|find|compare|latest|news|search|web|deep/.test(req))
+    agents.push("Researcher", "DeepSearch");
   if (/build|create|code|fix|implement|write/.test(req)) agents.push("Builder");
   if (/review|check|audit|test|secure/.test(req)) agents.push("Reviewer");
-  return agents;
+  return [...new Set(agents)];
+}
+
+export async function webDeepSearch(query) {
+  const q = String(query || "").trim();
+  if (!q) return { results: [], summary: "" };
+
+  const results = [];
+  try {
+    const ddgRes = await fetch(
+      `https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`,
+      { signal: AbortSignal.timeout(6000) },
+    );
+    if (ddgRes.ok) {
+      const ddg = await ddgRes.json();
+      if (ddg.AbstractText) {
+        results.push({
+          title: ddg.Heading || q,
+          snippet: ddg.AbstractText,
+          url: ddg.AbstractURL || "",
+          source: "DuckDuckGo",
+        });
+      }
+      if (Array.isArray(ddg.RelatedTopics)) {
+        for (const t of ddg.RelatedTopics.slice(0, 3)) {
+          if (t && typeof t.Text === "string" && t.Text) {
+            results.push({
+              title: t.Text.split(" - ")[0].slice(0, 80),
+              snippet: t.Text,
+              url: t.FirstURL || "",
+              source: "DuckDuckGo",
+            });
+          }
+        }
+      }
+    }
+  } catch {
+    // Non-fatal web search error
+  }
+
+  if (results.length === 0) {
+    try {
+      const wikiRes = await fetch(
+        `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(q.replace(/\s+/g, "_"))}`,
+        { signal: AbortSignal.timeout(5000) },
+      );
+      if (wikiRes.ok) {
+        const wiki = await wikiRes.json();
+        if (wiki.extract) {
+          results.push({
+            title: wiki.title || q,
+            snippet: wiki.extract,
+            url: wiki.content_urls?.desktop?.page || "",
+            source: "Wikipedia",
+          });
+        }
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  const summary = results
+    .slice(0, 4)
+    .map(
+      (r, i) =>
+        `[${i + 1}] ${r.title}: ${r.snippet}${r.url ? ` (${r.url})` : ""}`,
+    )
+    .join("\n");
+
+  return { results: results.slice(0, 4), summary };
 }
 
 function sanitizeHistory(history) {
@@ -432,6 +502,23 @@ export function createAppServer() {
       return sendJson(req, res, 200, report);
     }
 
+    if (req.method === "POST" && pathname === "/api/search") {
+      let parsed;
+      try {
+        parsed = await readJsonBody(req);
+      } catch (err) {
+        return sendJson(req, res, err.statusCode || 400, {
+          error: err.message,
+        });
+      }
+      const query = typeof parsed.query === "string" ? parsed.query.trim() : "";
+      if (!query) {
+        return sendJson(req, res, 400, { error: "Missing 'query' string." });
+      }
+      const search = await webDeepSearch(query);
+      return sendJson(req, res, 200, { ok: true, query, ...search });
+    }
+
     if (req.method === "GET" && pathname === "/api/plugins") {
       return sendJson(req, res, 200, { plugins: loadPlugins() });
     }
@@ -500,8 +587,23 @@ export function createAppServer() {
           : [];
         const agents =
           explicitSkills.length > 0 ? explicitSkills : selectAgents(command);
+        const useDeepSearch =
+          Boolean(parsed.deepSearch) ||
+          agents.includes("DeepSearch") ||
+          agents.includes("Researcher");
+
+        let webContext = [];
+        let effectiveCommand = command;
+        if (useDeepSearch) {
+          const search = await webDeepSearch(command);
+          webContext = search.results;
+          if (search.summary) {
+            effectiveCommand = `${command}\n\n[Live Web DeepSearch Context]\n${search.summary}`;
+          }
+        }
+
         const { reply, provider, warnings } = await runAiPipeline({
-          command,
+          command: effectiveCommand,
           agents,
           history: safeHistory,
           preferredModel:
@@ -520,6 +622,12 @@ export function createAppServer() {
 
         return sendJson(req, res, 200, {
           agents,
+          skillMode: explicitSkills.length > 0 ? "developer" : "auto",
+          modelMode:
+            typeof preferredModel === "string" && preferredModel
+              ? "developer"
+              : "auto",
+          webContext,
           reply,
           provider,
           pluginsTriggered,
