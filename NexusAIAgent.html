@@ -317,6 +317,22 @@
         cursor: pointer;
       }
 
+      .todo-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 10px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.02);
+      }
+
+      .todo-item.done span {
+        text-decoration: line-through;
+        color: var(--muted);
+      }
+
       /* Command Input */
       .command-box {
         background: var(--panel);
@@ -434,6 +450,9 @@
         <button type="button" id="doctor-btn" class="mini-btn">
           Run Doctor
         </button>
+        <button type="button" id="todos-toggle-btn" class="mini-btn">
+          Todos
+        </button>
         <button type="button" id="plugins-toggle-btn" class="mini-btn">
           Plugins
         </button>
@@ -510,6 +529,16 @@
             override)
           </span>
         </div>
+      </section>
+
+      <!-- Todos Drawer -->
+      <section id="todos-panel" class="plugins-panel" aria-label="Task and Todo queue">
+        <div style="color: var(--muted);">Task & Todo Queue (click Run to execute with Sari):</div>
+        <form id="todo-form" class="plugins-form">
+          <input type="text" id="todo-title" class="plugins-input" placeholder="Add a todo task for Sari..." required />
+          <button type="submit" class="mini-btn">Add Todo</button>
+        </form>
+        <div id="todo-list" style="display: flex; flex-direction: column; gap: 6px;"></div>
       </section>
 
       <!-- Plugins & Automation Drawer -->
@@ -594,6 +623,11 @@
         const doctorBtn = document.getElementById("doctor-btn");
         const pluginsToggleBtn = document.getElementById("plugins-toggle-btn");
         const pluginsPanel = document.getElementById("plugins-panel");
+        const todosToggleBtn = document.getElementById("todos-toggle-btn");
+        const todosPanel = document.getElementById("todos-panel");
+        const todoForm = document.getElementById("todo-form");
+        const todoTitle = document.getElementById("todo-title");
+        const todoList = document.getElementById("todo-list");
         const pluginForm = document.getElementById("plugin-form");
         const pluginName = document.getElementById("plugin-name");
         const pluginUrl = document.getElementById("plugin-url");
@@ -654,6 +688,80 @@
         pluginsToggleBtn.addEventListener("click", () => {
           pluginsPanel.classList.toggle("open");
           if (pluginsPanel.classList.contains("open")) loadPluginsUI();
+        });
+
+        todosToggleBtn.addEventListener("click", () => {
+          todosPanel.classList.toggle("open");
+          if (todosPanel.classList.contains("open")) loadTodosUI();
+        });
+
+        async function loadTodosUI() {
+          try {
+            const res = await fetch(`${apiBase}/api/todos`);
+            if (!res.ok) return;
+            const data = await res.json();
+            todoList.innerHTML = "";
+            for (const t of data.todos || []) {
+              const row = document.createElement("div");
+              row.className = `todo-item${t.done ? " done" : ""}`;
+
+              const left = document.createElement("label");
+              left.style.cssText = "display:flex;align-items:center;gap:8px;cursor:pointer;flex:1;";
+              const cb = document.createElement("input");
+              cb.type = "checkbox";
+              cb.checked = Boolean(t.done);
+              cb.addEventListener("change", async () => {
+                await fetch(`${apiBase}/api/todos`, {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ id: t.id, done: cb.checked }),
+                });
+                loadTodosUI();
+              });
+              const span = document.createElement("span");
+              span.textContent = t.title;
+              left.append(cb, span);
+
+              const actions = document.createElement("div");
+              actions.style.cssText = "display:flex;gap:6px;";
+              const runBtn = document.createElement("button");
+              runBtn.type = "button";
+              runBtn.className = "mini-btn";
+              runBtn.textContent = "Run";
+              runBtn.addEventListener("click", () => {
+                input.value = t.title;
+                form.requestSubmit();
+              });
+              const delBtn = document.createElement("button");
+              delBtn.type = "button";
+              delBtn.className = "mini-btn";
+              delBtn.textContent = "×";
+              delBtn.addEventListener("click", async () => {
+                await fetch(`${apiBase}/api/todos?id=${encodeURIComponent(t.id)}`, {
+                  method: "DELETE",
+                });
+                loadTodosUI();
+              });
+              actions.append(runBtn, delBtn);
+              row.append(left, actions);
+              todoList.appendChild(row);
+            }
+          } catch {}
+        }
+
+        todoForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const title = todoTitle.value.trim();
+          if (!title) return;
+          const res = await fetch(`${apiBase}/api/todos`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ title }),
+          });
+          if (res.ok) {
+            todoTitle.value = "";
+            loadTodosUI();
+          }
         });
 
         async function loadPluginsUI() {
@@ -740,16 +848,44 @@
             const res = await fetch(`${apiBase}/api/doctor/run`, {
               method: "POST",
             });
+            if (!res.ok) {
+              throw new Error(`HTTP ${res.status}`);
+            }
             const doc = await res.json();
             doctorPill.textContent = `Doctor: ${doc.status}`;
             doctorPill.className = `pill ${doc.status === "healthy" ? "healthy" : "degraded"}`;
+            const failed = (doc.checks || [])
+              .filter((c) => !c.ok && !c.optional)
+              .map((c) => `${c.name} (${c.detail})`);
+            const healed = doc.healed || [];
+            const extras = [
+              healed.length ? ` | Healed: ${healed.join(", ")}` : "",
+              failed.length ? ` | Failed: ${failed.join(", ")}` : "",
+              (() => {
+                const n8n = (doc.checks || []).find(
+                  (c) => c.name === "integration:n8n",
+                );
+                const skills = (doc.checks || []).find(
+                  (c) => c.name === "integration:skills",
+                );
+                const parts = [];
+                if (n8n) parts.push(`n8n: ${n8n.ok ? "online" : "offline"}`);
+                if (skills) parts.push(skills.detail);
+                return parts.length ? ` | ${parts.join(" | ")}` : "";
+              })(),
+            ].join("");
             appendLog(
-              `[DOCTOR] Status: ${doc.status} | Local models: ${(doc.localModels || []).map((m) => m.name).join(", ") || "none"}`,
+              `[DOCTOR] Status: ${doc.status} | Local models: ${(doc.localModels || []).map((m) => `${m.provider}:${m.name}`).join(", ") || "none"}${extras}`,
               doc.status === "healthy" ? "success" : "agent",
             );
             await syncSystemStatus();
-          } catch {
-            appendLog("[DOCTOR] Could not reach backend.", "error");
+          } catch (err) {
+            doctorPill.textContent = "Doctor: offline";
+            doctorPill.className = "pill degraded";
+            appendLog(
+              `[DOCTOR] Could not run check (${err?.message || "backend unreachable"}).`,
+              "error",
+            );
           } finally {
             doctorBtn.disabled = false;
           }
@@ -888,10 +1024,17 @@
               );
             }
           } catch (err) {
-            appendLog(
-              err instanceof Error ? err.message : "Request failed",
-              "error",
-            );
+            const msg = err instanceof Error ? err.message : "Request failed";
+            if (/failed to fetch/i.test(msg)) {
+              doctorPill.textContent = "Doctor: offline";
+              doctorPill.className = "pill degraded";
+              appendLog(
+                `[ERROR] Could not reach backend (${apiBase || window.location.origin}). Check that node server.mjs is running and retry.`,
+                "error",
+              );
+            } else {
+              appendLog(msg, "error");
+            }
           } finally {
             setFlowStage(null);
             socketOrb.classList.remove("busy");

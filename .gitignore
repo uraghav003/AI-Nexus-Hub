@@ -13,6 +13,7 @@ out-tsc
 .env.*
 !.env.example
 plugins.json
+todos.json
 
 # dependencies
 node_modules

@@ -77,6 +77,30 @@ test("HTTP server handles health, query strings, validation, and chat", async ()
     assert.equal(webhookJson.ok, true);
     assert.equal(webhookJson.event, "task.run");
     assert.ok(webhookJson.agents.includes("Reviewer"));
+
+    const todoAdd = await fetch(`${base}/api/todos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "verify todo flow" }),
+    });
+    assert.equal(todoAdd.status, 201);
+    const todoAdded = await todoAdd.json();
+    assert.equal(todoAdded.todo.done, false);
+
+    const todoPatch = await fetch(`${base}/api/todos`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: todoAdded.todo.id, done: true }),
+    });
+    assert.equal(todoPatch.status, 200);
+    const todoPatched = await todoPatch.json();
+    assert.equal(todoPatched.todo.done, true);
+
+    const todoDel = await fetch(
+      `${base}/api/todos?id=${encodeURIComponent(todoAdded.todo.id)}`,
+      { method: "DELETE" },
+    );
+    assert.equal(todoDel.status, 200);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

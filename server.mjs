@@ -3,6 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getDoctorReport, runDoctor, startDoctorLoop } from "./doctor.mjs";
+import {
+  buildSkillPromptContext,
+  getSkillContent,
+  listSkills,
+} from "./skills.mjs";
 
 function normalizeBaseUrl(raw, fallback) {
   const val = (raw || fallback).trim().replace(/\/+$/, "");
@@ -14,14 +19,20 @@ const PORT = process.env.PORT !== undefined ? Number(process.env.PORT) : 5000;
 const HTML_PATH = path.join(__dirname, "NexusAIAgent.html");
 const ENV_PATH = path.join(__dirname, ".env");
 const PLUGINS_PATH = path.join(__dirname, "plugins.json");
-const OLLAMA_BASE = normalizeBaseUrl(
-  process.env.OLLAMA_HOST,
-  "http://127.0.0.1:11434",
+const TODOS_PATH = path.join(__dirname, "todos.json");
+const LLAMACPP_BASE = normalizeBaseUrl(
+  process.env.LLAMACPP_HOST,
+  "http://127.0.0.1:11435",
 );
 const LMSTUDIO_BASE = normalizeBaseUrl(
   process.env.LMSTUDIO_HOST,
   "http://127.0.0.1:1234",
 );
+const N8N_BASE = normalizeBaseUrl(
+  process.env.N8N_BASE_URL,
+  "http://127.0.0.1:5678",
+);
+const N8N_WEBHOOK_URL = (process.env.N8N_WEBHOOK_URL || "").trim();
 const MAX_BODY_BYTES = 64 * 1024;
 const FETCH_TIMEOUT_MS = 30000;
 
@@ -129,84 +140,47 @@ function sanitizeHistory(history) {
     .map((m) => ({ role: m.role, text: m.text.slice(0, 4000) }));
 }
 
-async function getAvailableOllamaModels() {
+async function getAvailableOpenAICompatModels(baseUrl) {
   try {
-    const res = await fetch(`${OLLAMA_BASE}/api/tags`, {
-      signal: AbortSignal.timeout(2000),
+    const res = await fetch(`${baseUrl}/v1/models`, {
+      signal: AbortSignal.timeout(3000),
     });
     if (!res.ok) return [];
     const data = await res.json();
-    const names = Array.isArray(data?.models)
-      ? data.models.map((m) => m.name).filter(Boolean)
+    return Array.isArray(data?.data)
+      ? data.data.map((m) => m.id).filter(Boolean)
       : [];
-    const preferred = [
-      process.env.OLLAMA_MODEL,
-      "llama3.2:3b",
-      "llama3.2:3b-8k",
-      "gemma3:4b",
-      "llama3.2:3b-32k",
-      "llama3.2:3b-64k",
-    ].filter(Boolean);
-    return [
-      ...new Set([...preferred.filter((m) => names.includes(m)), ...names]),
-    ];
   } catch {
     return [];
   }
 }
 
-async function callOllama(prompt, agents, history = [], preferredModel = "") {
-  const models = await getAvailableOllamaModels();
-  if (models.length === 0) return null;
-
-  const ordered =
-    preferredModel && models.includes(preferredModel)
-      ? [preferredModel, ...models.filter((m) => m !== preferredModel)]
-      : models;
-
-  const systemPrompt = `You are Sari, a personal AI assistant coordinating specialist agents (${agents.join(", ")}). Give a concise, helpful, grounded response.`;
-  const messages = [
-    { role: "system", content: systemPrompt },
-    ...history.map((m) => ({
-      role: m.role === "assistant" ? "assistant" : "user",
-      content: m.text,
-    })),
-    { role: "user", content: prompt },
-  ];
-
-  for (const model of ordered) {
-    try {
-      const res = await fetch(`${OLLAMA_BASE}/api/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model, messages, stream: false }),
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
-      if (!res.ok) continue;
-      const data = await res.json();
-      const text = data?.message?.content;
-      if (text) return { reply: text, provider: `ollama:${model}` };
-    } catch {
-      // Try next local model in pipeline
-    }
-  }
-  return null;
-}
-
-async function callLMStudio(prompt, agents, history = []) {
+async function callOpenAICompat(
+  baseUrl,
+  providerName,
+  prompt,
+  agents,
+  history = [],
+  preferredModel = "",
+  skillContext = "",
+) {
   try {
-    const listRes = await fetch(`${LMSTUDIO_BASE}/v1/models`, {
-      signal: AbortSignal.timeout(1500),
-    });
-    if (!listRes.ok) return null;
-    const listData = await listRes.json();
-    const model = listData?.data?.[0]?.id;
-    if (!model) return null;
+    const models = await getAvailableOpenAICompatModels(baseUrl);
+    if (models.length === 0) return null;
+    const model =
+      preferredModel && models.includes(preferredModel)
+        ? preferredModel
+        : models[0];
+
+    const systemContent = [
+      `You are Sari, a personal AI assistant coordinating specialist agents (${agents.join(", ")}). Give a concise, helpful response.`,
+      skillContext ? `\nActive SKILL.md instructions:\n${skillContext}` : "",
+    ].join("");
 
     const messages = [
       {
         role: "system",
-        content: `You are Sari, a personal AI assistant coordinating specialist agents (${agents.join(", ")}). Give a concise, helpful response.`,
+        content: systemContent,
       },
       ...history.map((m) => ({
         role: m.role === "assistant" ? "assistant" : "user",
@@ -215,19 +189,48 @@ async function callLMStudio(prompt, agents, history = []) {
       { role: "user", content: prompt },
     ];
 
-    const res = await fetch(`${LMSTUDIO_BASE}/v1/chat/completions`, {
+    const res = await fetch(`${baseUrl}/v1/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model, messages }),
+      body: JSON.stringify({ model, messages, max_tokens: 256, temperature: 0.4 }),
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (!res.ok) return null;
     const data = await res.json();
     const text = data?.choices?.[0]?.message?.content;
-    return text ? { reply: text, provider: `lmstudio:${model}` } : null;
+    return text ? { reply: text, provider: `${providerName}:${path.basename(model)}` } : null;
   } catch {
     return null;
   }
+}
+
+async function callLocalModels(
+  prompt,
+  agents,
+  history = [],
+  preferredModel = "",
+  skillContext = "",
+) {
+  return (
+    (await callOpenAICompat(
+      LLAMACPP_BASE,
+      "llamacpp",
+      prompt,
+      agents,
+      history,
+      preferredModel,
+      skillContext,
+    )) ||
+    (await callOpenAICompat(
+      LMSTUDIO_BASE,
+      "lmstudio",
+      prompt,
+      agents,
+      history,
+      preferredModel,
+      skillContext,
+    ))
+  );
 }
 
 async function callGemini(prompt, agents, history = [], overrideKey = "") {
@@ -311,7 +314,7 @@ function corsHeaders(req) {
   const allowedOrigin = process.env.CORS_ORIGIN || origin || "*";
   return {
     "Access-Control-Allow-Origin": allowedOrigin,
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers":
       "Content-Type, x-gemini-api-key, x-webhook-secret",
   };
@@ -361,9 +364,39 @@ function savePlugins(plugins) {
   fs.writeFileSync(PLUGINS_PATH, JSON.stringify(plugins, null, 2), "utf8");
 }
 
+function loadTodos() {
+  try {
+    if (!fs.existsSync(TODOS_PATH)) return [];
+    const data = JSON.parse(fs.readFileSync(TODOS_PATH, "utf8"));
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveTodos(todos) {
+  fs.writeFileSync(TODOS_PATH, JSON.stringify(todos, null, 2), "utf8");
+}
+
+function isSelfLoopUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    const isLocalHost =
+      parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+    const isSamePort = Number(parsed.port || (parsed.protocol === "https:" ? 443 : 80)) === PORT;
+    return isLocalHost && isSamePort && (parsed.pathname === "/" || parsed.pathname === "");
+  } catch {
+    return false;
+  }
+}
+
 function dispatchPlugins(eventPayload) {
   const plugins = loadPlugins().filter(
-    (p) => p && p.enabled && /^https?:\/\//i.test(p.url),
+    (p) =>
+      p &&
+      p.enabled &&
+      /^https?:\/\//i.test(p.url) &&
+      !isSelfLoopUrl(p.url),
   );
   for (const plugin of plugins) {
     fetch(plugin.url, {
@@ -387,29 +420,23 @@ async function runAiPipeline({
   history = [],
   preferredModel = "",
   overrideKey = "",
+  skillContext = "",
 }) {
   let reply = null;
   let provider = "local-fallback";
   const warnings = [];
 
   if (!overrideKey) {
-    const ollamaResult = await callOllama(
+    const localResult = await callLocalModels(
       command,
       agents,
       history,
       preferredModel,
+      skillContext,
     );
-    if (ollamaResult) {
-      reply = ollamaResult.reply;
-      provider = ollamaResult.provider;
-    }
-
-    if (!reply) {
-      const lmResult = await callLMStudio(command, agents, history);
-      if (lmResult) {
-        reply = lmResult.reply;
-        provider = lmResult.provider;
-      }
+    if (localResult) {
+      reply = localResult.reply;
+      provider = localResult.provider;
     }
   }
 
@@ -434,7 +461,7 @@ async function runAiPipeline({
   }
 
   if (!reply) {
-    reply = `Sari backend received "${command.trim()}" (agents: ${agents.join(", ")}). Start Ollama or set GEMINI_API_KEY / OPENAI_API_KEY in .env to enable live LLM responses.`;
+    reply = `Sari backend received "${command.trim()}" (agents: ${agents.join(", ")}). Start llama.cpp on port 11435 or set GEMINI_API_KEY / OPENAI_API_KEY in .env to enable live LLM responses.`;
   }
 
   return { reply, provider, warnings };
@@ -470,18 +497,118 @@ export function createAppServer() {
         doctor: doctor.status,
         localModels: doctor.localModels,
         providers: {
-          ollama: doctor.localModels.some((m) => m.provider === "ollama"),
+          llamacpp: doctor.localModels.some((m) => m.provider === "llamacpp"),
           lmstudio: doctor.localModels.some((m) => m.provider === "lmstudio"),
+          n8n: (doctor.checks || []).some(
+            (c) => c.name === "integration:n8n" && c.ok,
+          ),
           gemini: Boolean(process.env.GEMINI_API_KEY),
           openai: Boolean(process.env.OPENAI_API_KEY),
         },
+        skillsCount: listSkills().length,
       });
     }
 
-    if (req.method === "GET" && pathname === "/api/models") {
-      const ollamaModels = await getAvailableOllamaModels();
+    if (req.method === "GET" && pathname === "/api/skills") {
+      const reqUrl = new URL(req.url || "/", "http://localhost");
+      const name = (reqUrl.searchParams.get("name") || "").trim();
+      if (name) {
+        const skill = getSkillContent(name);
+        if (!skill) {
+          return sendJson(req, res, 404, { error: `Skill "${name}" not found` });
+        }
+        return sendJson(req, res, 200, { skill });
+      }
+      const skills = listSkills();
+      return sendJson(req, res, 200, { count: skills.length, skills });
+    }
+
+    if (req.method === "GET" && pathname === "/api/n8n/status") {
+      let online = false;
+      try {
+        const n8nRes = await fetch(`${N8N_BASE}/healthz`, {
+          signal: AbortSignal.timeout(2000),
+        });
+        online = n8nRes.ok;
+      } catch {
+        online = false;
+      }
       return sendJson(req, res, 200, {
-        local: ollamaModels.map((name) => ({ provider: "ollama", name })),
+        ok: online,
+        baseUrl: N8N_BASE,
+        webhookConfigured: Boolean(N8N_WEBHOOK_URL),
+        status: online ? "online" : "offline",
+      });
+    }
+
+    if (req.method === "POST" && pathname === "/api/n8n/trigger") {
+      let parsed;
+      try {
+        parsed = await readJsonBody(req);
+      } catch (err) {
+        return sendJson(req, res, err.statusCode || 400, {
+          error: err.message,
+        });
+      }
+      const webhookPath =
+        typeof parsed.webhookPath === "string"
+          ? parsed.webhookPath.trim().replace(/^\/+/, "")
+          : "";
+      const targetUrl =
+        webhookPath
+          ? `${N8N_BASE}/webhook/${webhookPath}`
+          : N8N_WEBHOOK_URL;
+      if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
+        return sendJson(req, res, 400, {
+          error:
+            "Provide 'webhookPath' or set N8N_WEBHOOK_URL in .env to trigger n8n.",
+        });
+      }
+      try {
+        const n8nRes = await fetch(targetUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            event: parsed.event || "sari.trigger",
+            command: parsed.command || "",
+            data: parsed.data ?? null,
+            timestamp: new Date().toISOString(),
+          }),
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+        const text = await n8nRes.text();
+        let responseBody = text;
+        try {
+          responseBody = JSON.parse(text);
+        } catch {
+          // Keep raw text response
+        }
+        return sendJson(req, res, n8nRes.ok ? 200 : 502, {
+          ok: n8nRes.ok,
+          status: n8nRes.status,
+          url: targetUrl,
+          response: responseBody,
+        });
+      } catch (err) {
+        return sendJson(req, res, 502, {
+          ok: false,
+          url: targetUrl,
+          error: err instanceof Error ? err.message : "Failed to reach n8n",
+        });
+      }
+    }
+
+    if (req.method === "GET" && pathname === "/api/models") {
+      const llamacppModels = await getAvailableOpenAICompatModels(LLAMACPP_BASE);
+      const doctorModels = getDoctorReport().localModels || [];
+      const extraLocal = doctorModels.filter(
+        (m) => m.provider === "lmstudio" && m.name,
+      );
+      return sendJson(req, res, 200, {
+        local: [
+          ...llamacppModels.map((name) => ({ provider: "llamacpp", name })),
+          ...extraLocal,
+        ],
         cloud: [
           ...(process.env.GEMINI_API_KEY
             ? [{ provider: "gemini", name: "gemini-3.5-flash-lite" }]
@@ -560,6 +687,67 @@ export function createAppServer() {
       return sendJson(req, res, 200, { plugins });
     }
 
+    if (req.method === "GET" && pathname === "/api/todos") {
+      return sendJson(req, res, 200, { todos: loadTodos() });
+    }
+
+    if (req.method === "POST" && pathname === "/api/todos") {
+      let parsed;
+      try {
+        parsed = await readJsonBody(req);
+      } catch (err) {
+        return sendJson(req, res, err.statusCode || 400, {
+          error: err.message,
+        });
+      }
+      const title = typeof parsed.title === "string" ? parsed.title.trim() : "";
+      if (!title) {
+        return sendJson(req, res, 400, { error: "Missing 'title' string." });
+      }
+      const todos = loadTodos();
+      const todo = {
+        id: `todo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        title,
+        done: Boolean(parsed.done),
+        createdAt: new Date().toISOString(),
+      };
+      todos.push(todo);
+      saveTodos(todos);
+      return sendJson(req, res, 201, { todo, todos });
+    }
+
+    if (req.method === "PATCH" && pathname === "/api/todos") {
+      let parsed;
+      try {
+        parsed = await readJsonBody(req);
+      } catch (err) {
+        return sendJson(req, res, err.statusCode || 400, {
+          error: err.message,
+        });
+      }
+      const id = typeof parsed.id === "string" ? parsed.id : "";
+      const todos = loadTodos();
+      const target = todos.find((t) => t.id === id);
+      if (!target) {
+        return sendJson(req, res, 404, { error: "Todo not found." });
+      }
+      if (typeof parsed.done === "boolean") target.done = parsed.done;
+      if (typeof parsed.title === "string" && parsed.title.trim()) {
+        target.title = parsed.title.trim();
+      }
+      saveTodos(todos);
+      return sendJson(req, res, 200, { todo: target, todos });
+    }
+
+    if (req.method === "DELETE" && pathname === "/api/todos") {
+      const id =
+        new URL(req.url || "/", "http://localhost").searchParams.get("id") ||
+        "";
+      const todos = loadTodos().filter((t) => t.id !== id);
+      saveTodos(todos);
+      return sendJson(req, res, 200, { todos });
+    }
+
     if (req.method === "POST" && pathname === "/api/chat") {
       let parsed;
       try {
@@ -602,6 +790,7 @@ export function createAppServer() {
           }
         }
 
+        const skillContext = buildSkillPromptContext(explicitSkills);
         const { reply, provider, warnings } = await runAiPipeline({
           command: effectiveCommand,
           agents,
@@ -609,16 +798,26 @@ export function createAppServer() {
           preferredModel:
             typeof preferredModel === "string" ? preferredModel : "",
           overrideKey,
+          skillContext,
         });
 
-        const pluginsTriggered = dispatchPlugins({
+        const n8nPayload = {
           event: "sari.chat",
           command: command.trim(),
           agents,
           reply,
           provider,
           timestamp: new Date().toISOString(),
-        });
+        };
+        const pluginsTriggered = dispatchPlugins(n8nPayload);
+        if (N8N_WEBHOOK_URL && /^https?:\/\//i.test(N8N_WEBHOOK_URL)) {
+          fetch(N8N_WEBHOOK_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(n8nPayload),
+            signal: AbortSignal.timeout(8000),
+          }).catch(() => {});
+        }
 
         return sendJson(req, res, 200, {
           agents,

@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { listSkills } from "./skills.mjs";
 
 const execFileAsync = promisify(execFile);
 function normalizeBaseUrl(raw, fallback) {
@@ -11,13 +12,17 @@ function normalizeBaseUrl(raw, fallback) {
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const OLLAMA_BASE = normalizeBaseUrl(
-  process.env.OLLAMA_HOST,
-  "http://127.0.0.1:11434",
+const LLAMACPP_BASE = normalizeBaseUrl(
+  process.env.LLAMACPP_HOST,
+  "http://127.0.0.1:11435",
 );
 const LMSTUDIO_BASE = normalizeBaseUrl(
   process.env.LMSTUDIO_HOST,
   "http://127.0.0.1:1234",
+);
+const N8N_BASE = normalizeBaseUrl(
+  process.env.N8N_BASE_URL,
+  "http://127.0.0.1:5678",
 );
 
 let lastReport = {
@@ -44,26 +49,12 @@ async function checkNodeSyntax(file) {
   }
 }
 
-async function fetchLocalOllamaModels() {
-  try {
-    const res = await fetch(`${OLLAMA_BASE}/api/tags`, {
-      signal: AbortSignal.timeout(2000),
-    });
-    if (!res.ok) return { ok: false, models: [] };
-    const data = await res.json();
-    const models = Array.isArray(data?.models)
-      ? data.models.map((m) => m.name).filter(Boolean)
-      : [];
-    return { ok: true, models };
-  } catch {
-    return { ok: false, models: [] };
-  }
-}
+let inFlight = null;
 
-async function fetchLMStudioModels() {
+async function fetchOpenAICompatModels(baseUrl) {
   try {
-    const res = await fetch(`${LMSTUDIO_BASE}/v1/models`, {
-      signal: AbortSignal.timeout(1500),
+    const res = await fetch(`${baseUrl}/v1/models`, {
+      signal: AbortSignal.timeout(3000),
     });
     if (!res.ok) return { ok: false, models: [] };
     const data = await res.json();
@@ -76,44 +67,30 @@ async function fetchLMStudioModels() {
   }
 }
 
-async function tryHealOllama() {
-  const candidates = [
-    "ollama",
-    path.join(
-      process.env.LOCALAPPDATA || "",
-      "Programs",
-      "Ollama",
-      "ollama.exe",
-    ),
-  ].filter(Boolean);
-
-  for (const bin of candidates) {
-    try {
-      const child = spawn(bin, ["serve"], {
-        detached: true,
-        stdio: "ignore",
-        windowsHide: true,
-      });
-      child.on("error", () => {});
-      child.unref();
-
-      for (let i = 0; i < 8; i++) {
-        await new Promise((r) => setTimeout(r, 500));
-        const retry = await fetchLocalOllamaModels();
-        if (retry.ok) return true;
-      }
-    } catch {
-      // Try next candidate
-    }
-  }
-  return false;
+export async function runDoctor({ autoHeal = true } = {}) {
+  if (inFlight) return inFlight;
+  inFlight = runDoctorInternal({ autoHeal }).finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
 }
 
-export async function runDoctor({ autoHeal = true } = {}) {
+async function checkN8nHealth() {
+  try {
+    const res = await fetch(`${N8N_BASE}/healthz`, {
+      signal: AbortSignal.timeout(2000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function runDoctorInternal({ autoHeal = true } = {}) {
   const checks = [];
   const healed = [];
 
-  for (const file of ["server.mjs", "mcp-server.mjs", "doctor.mjs"]) {
+  for (const file of ["server.mjs", "mcp-server.mjs", "doctor.mjs", "skills.mjs"]) {
     checks.push(await checkNodeSyntax(file));
   }
 
@@ -126,23 +103,16 @@ export async function runDoctor({ autoHeal = true } = {}) {
     });
   }
 
-  let ollama = await fetchLocalOllamaModels();
-  if (!ollama.ok && autoHeal) {
-    const started = await tryHealOllama();
-    if (started) {
-      healed.push("Started Ollama daemon (ollama serve)");
-      ollama = await fetchLocalOllamaModels();
-    }
-  }
+  const llamacpp = await fetchOpenAICompatModels(LLAMACPP_BASE);
   checks.push({
-    name: "local:ollama",
-    ok: ollama.ok,
-    detail: ollama.ok
-      ? `${ollama.models.length} model(s): ${ollama.models.join(", ")}`
-      : "offline",
+    name: "local:llamacpp",
+    ok: llamacpp.ok,
+    detail: llamacpp.ok
+      ? `${llamacpp.models.length} model(s): ${llamacpp.models.join(", ")}`
+      : `offline (${LLAMACPP_BASE})`,
   });
 
-  const lmstudio = await fetchLMStudioModels();
+  const lmstudio = await fetchOpenAICompatModels(LMSTUDIO_BASE);
   checks.push({
     name: "local:lmstudio",
     ok: lmstudio.ok,
@@ -152,8 +122,26 @@ export async function runDoctor({ autoHeal = true } = {}) {
     optional: true,
   });
 
+  const n8nOk = await checkN8nHealth();
+  checks.push({
+    name: "integration:n8n",
+    ok: n8nOk,
+    detail: n8nOk
+      ? `online (${N8N_BASE})`
+      : `offline (${N8N_BASE}, optional)`,
+    optional: true,
+  });
+
+  const skills = listSkills();
+  checks.push({
+    name: "integration:skills",
+    ok: skills.length > 0,
+    detail: `${skills.length} SKILL.md file(s) loaded`,
+    optional: true,
+  });
+
   const localModels = [
-    ...ollama.models.map((name) => ({ provider: "ollama", name })),
+    ...llamacpp.models.map((name) => ({ provider: "llamacpp", name })),
     ...lmstudio.models.map((name) => ({ provider: "lmstudio", name })),
   ];
 
@@ -189,4 +177,20 @@ export function startDoctorLoop(intervalMs = 60_000) {
   }, intervalMs);
   timer.unref();
   return timer;
+}
+
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  const autoHeal = !process.argv.includes("--no-heal");
+  runDoctor({ autoHeal })
+    .then((report) => {
+      console.log(JSON.stringify(report, null, 2));
+      process.exitCode = report.status === "healthy" ? 0 : 1;
+    })
+    .catch((err) => {
+      console.error("Doctor failed:", err instanceof Error ? err.message : err);
+      process.exitCode = 1;
+    });
 }

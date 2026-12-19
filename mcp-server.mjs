@@ -17,7 +17,7 @@ const TOOLS = [
   {
     name: "sari_models",
     description:
-      "List available local (Ollama/LM Studio) and cloud models in the Sari pipeline.",
+      "List available local (llama.cpp on 11435/LM Studio) and cloud models in the Sari pipeline.",
     inputSchema: {
       type: "object",
       properties: {},
