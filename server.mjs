@@ -467,6 +467,76 @@ async function runAiPipeline({
   return { reply, provider, warnings };
 }
 
+export const AVAILABLE_SKILLS = [
+  "Planner",
+  "Researcher",
+  "Builder",
+  "Reviewer",
+  "Web DeepSearch",
+];
+
+function normalizeSystemCommand(msg) {
+  return String(msg || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^\[cmd\]\s*/, "");
+}
+
+function isSkillLoaded(skill) {
+  return AVAILABLE_SKILLS.includes(skill);
+}
+
+export function handleSystemCommand(raw, activeSkills = ["Planner"]) {
+  const cmd = normalizeSystemCommand(raw);
+  const current =
+    Array.isArray(activeSkills) && activeSkills.length > 0
+      ? activeSkills.map((s) => (s === "DeepSearch" ? "Web DeepSearch" : s))
+      : ["Planner"];
+
+  if (cmd === "connect max plugins" || cmd === "max plugins") {
+    const missing = AVAILABLE_SKILLS.filter((s) => !isSkillLoaded(s));
+    if (missing.length === AVAILABLE_SKILLS.length) {
+      return {
+        reply: `[ERROR] No skills available.\nMissing: ${missing.join(", ")}\nAction: Check plugin registry / reload Socket Hub.`,
+        activeSkills: [],
+        skillMode: "auto",
+      };
+    }
+    if (missing.length > 0) {
+      const connected = AVAILABLE_SKILLS.filter((s) => isSkillLoaded(s));
+      return {
+        reply: `[PARTIAL] Max plugins requested\nConnected: ${connected.join(" | ")}\nMissing: ${missing.join(" | ")}\nSkill: Auto\nWarning: Some skills unavailable.`,
+        activeSkills: connected,
+        skillMode: "auto",
+      };
+    }
+    return {
+      reply: `[STATUS] Max plugins connected\nActive: ${AVAILABLE_SKILLS.join(" | ")}\nSkill: Auto\nReady.`,
+      activeSkills: [...AVAILABLE_SKILLS],
+      skillMode: "auto",
+    };
+  }
+
+  if (cmd === "plugins" || cmd === "list plugins") {
+    const missing = AVAILABLE_SKILLS.filter((s) => !current.includes(s));
+    return {
+      reply: `[STATUS] Plugins\nActive: ${current.join(" | ") || "none"}\nMissing: ${missing.join(" | ") || "none"}`,
+      activeSkills: current,
+      skillMode: "auto",
+    };
+  }
+
+  if (cmd === "clear") {
+    return {
+      reply: "[STATUS] Plugins reset → Planner only",
+      activeSkills: ["Planner"],
+      skillMode: "auto",
+    };
+  }
+
+  return null;
+}
+
 export function createAppServer() {
   return http.createServer(async (req, res) => {
     const pathname = new URL(req.url || "/", "http://localhost").pathname;
@@ -773,6 +843,21 @@ export function createAppServer() {
         const explicitSkills = Array.isArray(skills)
           ? skills.filter((s) => typeof s === "string" && s.trim())
           : [];
+
+        // === SYSTEM COMMAND ROUTER (run BEFORE LLM) ===
+        const systemResult = handleSystemCommand(command, explicitSkills);
+        if (systemResult) {
+          return sendJson(req, res, 200, {
+            systemCommand: true,
+            agents: systemResult.activeSkills,
+            skillMode: systemResult.skillMode,
+            modelMode: "system",
+            webContext: [],
+            reply: systemResult.reply,
+            provider: "system-router",
+            pluginsTriggered: 0,
+          });
+        }
         const agents =
           explicitSkills.length > 0 ? explicitSkills : selectAgents(command);
         const useDeepSearch =

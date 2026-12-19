@@ -994,6 +994,15 @@
             const agents = Array.isArray(data.agents)
               ? data.agents
               : ["Planner"];
+            if (data.systemCommand) {
+              selectedSkills.clear();
+              if (data.skillMode !== "auto") {
+                for (const s of agents) {
+                  selectedSkills.add(s === "Web DeepSearch" ? "DeepSearch" : s);
+                }
+              }
+              updateSkillUI();
+            }
             pipeSubVal.textContent = agents.join(", ");
             pipeModelVal.textContent = data.provider || "local";
             providerBadge.textContent = `${data.provider || "local"} (${data.skillMode || "auto"})`;

@@ -101,6 +101,37 @@ test("HTTP server handles health, query strings, validation, and chat", async ()
       { method: "DELETE" },
     );
     assert.equal(todoDel.status, 200);
+
+    const maxPlugins = await fetch(`${base}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command: "connect max plugins" }),
+    });
+    assert.equal(maxPlugins.status, 200);
+    const maxJson = await maxPlugins.json();
+    assert.equal(maxJson.provider, "system-router");
+    assert.equal(maxJson.systemCommand, true);
+    assert.ok(maxJson.reply.includes("[STATUS] Max plugins connected"));
+
+    const listPlugins = await fetch(`${base}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command: "plugins", skills: ["Planner", "Builder"] }),
+    });
+    assert.equal(listPlugins.status, 200);
+    const listJson = await listPlugins.json();
+    assert.equal(listJson.provider, "system-router");
+    assert.ok(listJson.reply.includes("Active: Planner | Builder"));
+
+    const clearPlugins = await fetch(`${base}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command: "clear" }),
+    });
+    assert.equal(clearPlugins.status, 200);
+    const clearJson = await clearPlugins.json();
+    assert.equal(clearJson.provider, "system-router");
+    assert.deepEqual(clearJson.agents, ["Planner"]);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
