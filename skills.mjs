@@ -5,10 +5,14 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MAX_SKILL_CHARS = 6000;
+const SKILLS_CACHE_TTL_MS = 30_000;
+
+let cachedSkills = null;
+let cachedAt = 0;
 
 function getSkillRoots() {
   const home = os.homedir();
-  return [
+  const roots = [
     { source: "workspace", dir: path.join(__dirname, ".agents", "skills") },
     { source: "agents", dir: path.join(home, ".agents", "skills") },
     {
@@ -16,6 +20,32 @@ function getSkillRoots() {
       dir: path.join(home, ".gemini", "config", "skills"),
     },
   ];
+
+  const pluginsDir = path.join(home, ".gemini", "config", "plugins");
+  if (fs.existsSync(pluginsDir)) {
+    try {
+      for (const pluginEntry of fs.readdirSync(pluginsDir, {
+        withFileTypes: true,
+      })) {
+        if (!pluginEntry.isDirectory()) continue;
+        const pluginSkillsDir = path.join(
+          pluginsDir,
+          pluginEntry.name,
+          "skills",
+        );
+        if (fs.existsSync(pluginSkillsDir)) {
+          roots.push({
+            source: `plugin:${pluginEntry.name}`,
+            dir: pluginSkillsDir,
+          });
+        }
+      }
+    } catch {
+      // Skip unreadable plugins dir
+    }
+  }
+
+  return roots;
 }
 
 function parseFrontmatter(raw) {
@@ -32,7 +62,11 @@ function parseFrontmatter(raw) {
   return { meta, body: match[2].trim() };
 }
 
-export function listSkills() {
+export function listSkills({ force = false } = {}) {
+  if (!force && cachedSkills && Date.now() - cachedAt < SKILLS_CACHE_TTL_MS) {
+    return cachedSkills;
+  }
+
   const byKey = new Map();
 
   for (const { source, dir } of getSkillRoots()) {
@@ -66,7 +100,11 @@ export function listSkills() {
     }
   }
 
-  return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name));
+  cachedSkills = [...byKey.values()].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  cachedAt = Date.now();
+  return cachedSkills;
 }
 
 export function getSkillContent(nameOrId) {

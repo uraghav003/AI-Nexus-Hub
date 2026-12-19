@@ -14,6 +14,7 @@ out-tsc
 !.env.example
 plugins.json
 todos.json
+memory.json
 
 # dependencies
 node_modules
@@ -54,3 +55,6 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# Agent memory
+.agents/memory/

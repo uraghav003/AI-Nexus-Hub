@@ -7,7 +7,8 @@
   - `Skill: Auto` — Sari routes automatically based on your command.
   - `Developer Override` — Click any combination of `Planner`, `Researcher`, `Builder`, `Reviewer`, or `Web DeepSearch` in the UI (or pass `skills: [...]` to `POST /api/chat`).
 - **Model Pipeline**:
-  - `Auto (Local Pipeline)`: Ollama (`llama3.2:3b`, `llama3.2:3b-8k`, `gemma3:4b`, `llama3.2:3b-32k`, `llama3.2:3b-64k` on `11434`) → `llama.cpp` (`11435`) → LM Studio (`1234`) → Gemini (`gemini-3.5-flash-lite`) → OpenAI (`gpt-4o-mini`) → fallback.
+  - `Auto (Local Pipeline)`: `llama.cpp` (`127.0.0.1:11435`, prioritizing `lfm2.5-350m` → `gemma-3-1b` → `qwen3.5:2b` → `qwen3-1.7b` → `qwen2.5-1.5b` → `llama3.2:3b` → `llama3.2:3b-64k` → `gemma3:4b` → `qwen3.5:4b`) → LM Studio (`127.0.0.1:1234`) → Gemini Interactions API (`gemini-helium` default / `gemini-3.5-flash-lite`, with `system_instruction`, stateful `previousInteractionId`, and `googleSearch` grounding + `citations`) → OpenAI (`gpt-4o-mini`) → fallback.
+  - **Fast Mode (`-1` buffer)**: On by default (`fastMode: true`, `max_tokens: 128`, `temperature: 0.3`, last 1 turn only).
 
 ## 2. Built-in Skills
 | Skill | Purpose | Trigger / Endpoint |
@@ -17,7 +18,7 @@
 | `Builder` | Writes & fixes code/configs | Keywords (`build`, `create`, `code`, `fix`) or UI toggle |
 | `Reviewer` | Audits code, tests & security | Keywords (`review`, `check`, `audit`, `test`) or UI toggle |
 | `DeepSearch` | Live web search (DuckDuckGo + Wikipedia) | `POST /api/search` or `Web DeepSearch` skill |
-| `Doctor` | Background health & Ollama auto-healer | `GET /api/doctor`, `POST /api/doctor/run` |
+| `Doctor` | Background health & local provider diagnostics | `GET /api/doctor`, `POST /api/doctor/run` |
 
 ## 3. Plugins & Webhook Automation
 Connect any external app (n8n, Zapier, Make, Cloudflare Workers, custom APIs):

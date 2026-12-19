@@ -12,18 +12,24 @@ function normalizeBaseUrl(raw, fallback) {
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const LLAMACPP_BASE = normalizeBaseUrl(
-  process.env.LLAMACPP_HOST,
-  "http://127.0.0.1:11435",
-);
-const LMSTUDIO_BASE = normalizeBaseUrl(
-  process.env.LMSTUDIO_HOST,
-  "http://127.0.0.1:1234",
-);
-const N8N_BASE = normalizeBaseUrl(
-  process.env.N8N_BASE_URL,
-  "http://127.0.0.1:5678",
-);
+const ENV_PATH = path.join(__dirname, ".env");
+
+function getServiceUrls() {
+  return {
+    llamacppBase: normalizeBaseUrl(
+      process.env.LLAMACPP_HOST,
+      "http://127.0.0.1:11435",
+    ),
+    lmstudioBase: normalizeBaseUrl(
+      process.env.LMSTUDIO_HOST,
+      "http://127.0.0.1:1234",
+    ),
+    n8nBase: normalizeBaseUrl(
+      process.env.N8N_BASE_URL,
+      "http://127.0.0.1:5678",
+    ),
+  };
+}
 
 let lastReport = {
   status: "initializing",
@@ -75,9 +81,9 @@ export async function runDoctor({ autoHeal = true } = {}) {
   return inFlight;
 }
 
-async function checkN8nHealth() {
+async function checkN8nHealth(n8nBase) {
   try {
-    const res = await fetch(`${N8N_BASE}/healthz`, {
+    const res = await fetch(`${n8nBase}/healthz`, {
       signal: AbortSignal.timeout(2000),
     });
     return res.ok;
@@ -87,10 +93,17 @@ async function checkN8nHealth() {
 }
 
 async function runDoctorInternal({ autoHeal = true } = {}) {
+  const { llamacppBase, lmstudioBase, n8nBase } = getServiceUrls();
   const checks = [];
   const healed = [];
 
-  for (const file of ["server.mjs", "mcp-server.mjs", "doctor.mjs", "skills.mjs"]) {
+  for (const file of [
+    "server.mjs",
+    "mcp-server.mjs",
+    "doctor.mjs",
+    "skills.mjs",
+    "memory.mjs",
+  ]) {
     checks.push(await checkNodeSyntax(file));
   }
 
@@ -103,16 +116,16 @@ async function runDoctorInternal({ autoHeal = true } = {}) {
     });
   }
 
-  const llamacpp = await fetchOpenAICompatModels(LLAMACPP_BASE);
+  const llamacpp = await fetchOpenAICompatModels(llamacppBase);
   checks.push({
     name: "local:llamacpp",
     ok: llamacpp.ok,
     detail: llamacpp.ok
       ? `${llamacpp.models.length} model(s): ${llamacpp.models.join(", ")}`
-      : `offline (${LLAMACPP_BASE})`,
+      : `offline (${llamacppBase})`,
   });
 
-  const lmstudio = await fetchOpenAICompatModels(LMSTUDIO_BASE);
+  const lmstudio = await fetchOpenAICompatModels(lmstudioBase);
   checks.push({
     name: "local:lmstudio",
     ok: lmstudio.ok,
@@ -122,13 +135,13 @@ async function runDoctorInternal({ autoHeal = true } = {}) {
     optional: true,
   });
 
-  const n8nOk = await checkN8nHealth();
+  const n8nOk = await checkN8nHealth(n8nBase);
   checks.push({
     name: "integration:n8n",
     ok: n8nOk,
     detail: n8nOk
-      ? `online (${N8N_BASE})`
-      : `offline (${N8N_BASE}, optional)`,
+      ? `online (${n8nBase})`
+      : `offline (${n8nBase}, optional)`,
     optional: true,
   });
 
@@ -183,6 +196,14 @@ if (
   process.argv[1] &&
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
+  if (fs.existsSync(ENV_PATH)) {
+    for (const line of fs.readFileSync(ENV_PATH, "utf8").split(/\r?\n/)) {
+      const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+      if (match && process.env[match[1]] === undefined) {
+        process.env[match[1]] = match[2].replace(/^["']|["']$/g, "");
+      }
+    }
+  }
   const autoHeal = !process.argv.includes("--no-heal");
   runDoctor({ autoHeal })
     .then((report) => {

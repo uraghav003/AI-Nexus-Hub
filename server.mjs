@@ -8,6 +8,15 @@ import {
   getSkillContent,
   listSkills,
 } from "./skills.mjs";
+import {
+  addDailyLearning,
+  addRule,
+  buildMemoryPromptContext,
+  getMemorySummary,
+  learnFromMessage,
+  removeDailyLearning,
+  removeRule,
+} from "./memory.mjs";
 
 function normalizeBaseUrl(raw, fallback) {
   const val = (raw || fallback).trim().replace(/\/+$/, "");
@@ -15,11 +24,28 @@ function normalizeBaseUrl(raw, fallback) {
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = process.env.PORT !== undefined ? Number(process.env.PORT) : 5000;
 const HTML_PATH = path.join(__dirname, "NexusAIAgent.html");
 const ENV_PATH = path.join(__dirname, ".env");
 const PLUGINS_PATH = path.join(__dirname, "plugins.json");
 const TODOS_PATH = path.join(__dirname, "todos.json");
+
+if (fs.existsSync(ENV_PATH)) {
+  for (const line of fs.readFileSync(ENV_PATH, "utf8").split(/\r?\n/)) {
+    const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+    if (match && process.env[match[1]] === undefined) {
+      process.env[match[1]] = match[2].replace(/^["']|["']$/g, "");
+    }
+  }
+}
+
+const parsedPort = Number(process.env.PORT);
+const PORT =
+  process.env.PORT &&
+  Number.isInteger(parsedPort) &&
+  parsedPort >= 0 &&
+  parsedPort <= 65535
+    ? parsedPort
+    : 5000;
 const LLAMACPP_BASE = normalizeBaseUrl(
   process.env.LLAMACPP_HOST,
   "http://127.0.0.1:11435",
@@ -33,17 +59,13 @@ const N8N_BASE = normalizeBaseUrl(
   "http://127.0.0.1:5678",
 );
 const N8N_WEBHOOK_URL = (process.env.N8N_WEBHOOK_URL || "").trim();
+const GEMINI_MODEL = (process.env.GEMINI_MODEL || "gemini-helium").trim();
+const GEMINI_API_BASE = normalizeBaseUrl(
+  process.env.GEMINI_API_BASE,
+  "https://generativelanguage.googleapis.com",
+);
 const MAX_BODY_BYTES = 64 * 1024;
 const FETCH_TIMEOUT_MS = 30000;
-
-if (fs.existsSync(ENV_PATH)) {
-  for (const line of fs.readFileSync(ENV_PATH, "utf8").split(/\r?\n/)) {
-    const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
-    if (match && !process.env[match[1]]) {
-      process.env[match[1]] = match[2].replace(/^["']|["']$/g, "");
-    }
-  }
-}
 
 export function selectAgents(command) {
   const req = command.toLowerCase();
@@ -125,7 +147,7 @@ export async function webDeepSearch(query) {
   return { results: results.slice(0, 4), summary };
 }
 
-function sanitizeHistory(history) {
+function sanitizeHistory(history, maxTurns = 10) {
   if (!Array.isArray(history)) return [];
   return history
     .filter(
@@ -136,8 +158,8 @@ function sanitizeHistory(history) {
         typeof m.text === "string" &&
         m.text.trim().length > 0,
     )
-    .slice(-10)
-    .map((m) => ({ role: m.role, text: m.text.slice(0, 4000) }));
+    .slice(-maxTurns)
+    .map((m) => ({ role: m.role, text: m.text.slice(0, 2000) }));
 }
 
 async function getAvailableOpenAICompatModels(baseUrl) {
@@ -155,7 +177,7 @@ async function getAvailableOpenAICompatModels(baseUrl) {
   }
 }
 
-async function callOpenAICompat(
+export async function callOpenAICompat(
   baseUrl,
   providerName,
   prompt,
@@ -167,10 +189,26 @@ async function callOpenAICompat(
   try {
     const models = await getAvailableOpenAICompatModels(baseUrl);
     if (models.length === 0) return null;
-    const model =
-      preferredModel && models.includes(preferredModel)
-        ? preferredModel
-        : models[0];
+
+    const fastBestOrder = [
+      preferredModel,
+      "lfm2.5-350m",
+      "gemma-3-1b",
+      "qwen3.5:2b",
+      "qwen3-1.7b",
+      "qwen2.5-1.5b",
+      "llama3.2:3b",
+      "llama3.2:3b-64k",
+      "gemma3:4b",
+      "qwen3.5:4b",
+    ].filter(Boolean);
+
+    const ordered = [
+      ...new Set([
+        ...fastBestOrder.filter((m) => models.includes(m)),
+        ...models,
+      ]),
+    ];
 
     const systemContent = [
       `You are Sari, a personal AI assistant coordinating specialist agents (${agents.join(", ")}). Give a concise, helpful response.`,
@@ -189,16 +227,23 @@ async function callOpenAICompat(
       { role: "user", content: prompt },
     ];
 
-    const res = await fetch(`${baseUrl}/v1/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model, messages, max_tokens: 256, temperature: 0.4 }),
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const text = data?.choices?.[0]?.message?.content;
-    return text ? { reply: text, provider: `${providerName}:${path.basename(model)}` } : null;
+    for (const model of ordered) {
+      try {
+        const res = await fetch(`${baseUrl}/v1/chat/completions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model, messages, max_tokens: 128, temperature: 0.3 }),
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+        if (!res.ok) continue;
+        const data = await res.json();
+        const text = data?.choices?.[0]?.message?.content;
+        if (text) return { reply: text, provider: `${providerName}:${path.basename(model)}` };
+      } catch {
+        // Try next local model
+      }
+    }
+    return null;
   } catch {
     return null;
   }
@@ -233,42 +278,129 @@ async function callLocalModels(
   );
 }
 
-async function callGemini(prompt, agents, history = [], overrideKey = "") {
+export function extractInteractionResult(data) {
+  const steps = Array.isArray(data?.steps) ? data.steps : [];
+  const textParts = [];
+  const citations = [];
+  const seenUrls = new Set();
+
+  for (const step of steps) {
+    if (step?.type !== "model_output" || !Array.isArray(step.content)) continue;
+    for (const item of step.content) {
+      if (item?.type !== "text") continue;
+      if (typeof item.text === "string" && item.text) {
+        textParts.push(item.text);
+      }
+      if (Array.isArray(item.annotations)) {
+        for (const ann of item.annotations) {
+          if (
+            ann?.type === "url_citation" &&
+            typeof ann.url === "string" &&
+            ann.url &&
+            !seenUrls.has(ann.url)
+          ) {
+            seenUrls.add(ann.url);
+            citations.push({
+              title: typeof ann.title === "string" ? ann.title : ann.url,
+              url: ann.url,
+              source: "Google Search",
+            });
+          }
+        }
+      }
+    }
+  }
+
+  const reply =
+    textParts.length > 0
+      ? textParts.join("")
+      : typeof data?.output_text === "string"
+        ? data.output_text
+        : null;
+
+  return {
+    reply,
+    interactionId: typeof data?.id === "string" ? data.id : null,
+    citations,
+  };
+}
+
+export async function callGemini(
+  prompt,
+  agents,
+  history = [],
+  overrideKey = "",
+  options = {},
+) {
   const apiKey = overrideKey || process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
 
-  const systemPrompt = `You are Sari, a personal AI assistant coordinating specialist agents (${agents.join(", ")}). Give a concise, helpful, grounded response.`;
-  const contents = [
-    ...history.map((m) => ({
-      role: m.role === "assistant" ? "model" : "user",
-      parts: [{ text: m.text }],
-    })),
-    {
-      role: "user",
-      parts: [{ text: `${systemPrompt}\n\nUser request: ${prompt}` }],
-    },
-  ];
+  const {
+    skillContext = "",
+    previousInteractionId = "",
+    googleSearch = false,
+    preferredModel = "",
+  } = options;
 
-  const res = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify({ contents }),
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    },
+  const geminiBase = normalizeBaseUrl(
+    process.env.GEMINI_API_BASE,
+    GEMINI_API_BASE,
   );
+  const model =
+    preferredModel && /^gemini-/i.test(preferredModel)
+      ? preferredModel
+      : (process.env.GEMINI_MODEL || GEMINI_MODEL).trim();
+
+  const systemInstruction = [
+    `You are Sari, a personal AI assistant coordinating specialist agents (${agents.join(", ")}). Give a concise, helpful, grounded response.`,
+    skillContext ? `\nActive SKILL.md instructions:\n${skillContext}` : "",
+  ].join("");
+
+  let input = prompt;
+  if (!previousInteractionId && history.length > 0) {
+    const transcript = history
+      .map((m) => `${m.role === "assistant" ? "Assistant" : "User"}: ${m.text}`)
+      .join("\n");
+    input = `Conversation context:\n${transcript}\n\nUser request: ${prompt}`;
+  }
+
+  const body = {
+    model,
+    input,
+    system_instruction: systemInstruction,
+  };
+
+  if (previousInteractionId) {
+    body.previous_interaction_id = previousInteractionId;
+  }
+
+  if (googleSearch) {
+    body.tools = [{ type: "google_search" }];
+  }
+
+  const res = await fetch(`${geminiBase}/v1/interactions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
 
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`Gemini API error (${res.status}): ${errText}`);
+    throw new Error(`Gemini Interactions API error (${res.status}): ${errText}`);
   }
 
   const data = await res.json();
-  return data?.candidates?.[0]?.content?.parts?.[0]?.text ?? null;
+  const extracted = extractInteractionResult(data);
+  if (!extracted.reply) return null;
+
+  return {
+    ...extracted,
+    provider: `gemini:${model}`,
+  };
 }
 
 async function callOpenAI(prompt, agents, history = []) {
@@ -378,13 +510,27 @@ function saveTodos(todos) {
   fs.writeFileSync(TODOS_PATH, JSON.stringify(todos, null, 2), "utf8");
 }
 
-function isSelfLoopUrl(rawUrl) {
+export function isSelfLoopUrl(rawUrl, port = PORT) {
   try {
     const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
     const isLocalHost =
-      parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
-    const isSamePort = Number(parsed.port || (parsed.protocol === "https:" ? 443 : 80)) === PORT;
-    return isLocalHost && isSamePort && (parsed.pathname === "/" || parsed.pathname === "");
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host === "[::1]";
+    const targetPort = Number(
+      parsed.port || (parsed.protocol === "https:" ? 443 : 80),
+    );
+    const isSamePort = targetPort === Number(port);
+    if (!isLocalHost || !isSamePort) return false;
+    const normalizedPath = parsed.pathname.replace(/\/+$/, "") || "/";
+    return (
+      normalizedPath === "/" ||
+      normalizedPath === "/api/chat" ||
+      normalizedPath === "/api/webhook" ||
+      normalizedPath === "/api/n8n/trigger"
+    );
   } catch {
     return false;
   }
@@ -421,12 +567,17 @@ async function runAiPipeline({
   preferredModel = "",
   overrideKey = "",
   skillContext = "",
+  previousInteractionId = "",
+  googleSearch = false,
 }) {
   let reply = null;
   let provider = "local-fallback";
+  let interactionId = null;
+  let citations = [];
   const warnings = [];
 
-  if (!overrideKey) {
+  const wantsGeminiModel = /^gemini-/i.test(preferredModel);
+  if (!overrideKey && !previousInteractionId && !wantsGeminiModel) {
     const localResult = await callLocalModels(
       command,
       agents,
@@ -442,8 +593,24 @@ async function runAiPipeline({
 
   if (!reply) {
     try {
-      reply = await callGemini(command, agents, history, overrideKey);
-      if (reply) provider = "gemini";
+      const geminiResult = await callGemini(
+        command,
+        agents,
+        history,
+        overrideKey,
+        {
+          skillContext,
+          previousInteractionId,
+          googleSearch,
+          preferredModel,
+        },
+      );
+      if (geminiResult) {
+        reply = geminiResult.reply;
+        provider = geminiResult.provider;
+        interactionId = geminiResult.interactionId;
+        citations = geminiResult.citations;
+      }
     } catch (e) {
       console.warn("Gemini fallback:", e instanceof Error ? e.message : e);
       warnings.push("Gemini unavailable");
@@ -464,7 +631,7 @@ async function runAiPipeline({
     reply = `Sari backend received "${command.trim()}" (agents: ${agents.join(", ")}). Start llama.cpp on port 11435 or set GEMINI_API_KEY / OPENAI_API_KEY in .env to enable live LLM responses.`;
   }
 
-  return { reply, provider, warnings };
+  return { reply, provider, warnings, interactionId, citations };
 }
 
 export const AVAILABLE_SKILLS = [
@@ -534,6 +701,48 @@ export function handleSystemCommand(raw, activeSkills = ["Planner"]) {
     };
   }
 
+  const ruleCmd = String(raw || "").trim().match(/^#rule\s+(.+)$/i);
+  if (ruleCmd) {
+    const res = addRule(ruleCmd[1], "command");
+    return {
+      reply: res?.created
+        ? `[RULE SAVED] Permanent rule added:\n• ${res.entry.text}`
+        : `[RULE EXISTS] Already remembered:\n• ${ruleCmd[1].trim()}`,
+      activeSkills: current,
+      skillMode: "auto",
+    };
+  }
+
+  const remCmd = String(raw || "").trim().match(/^#remember\s+(.+)$/i);
+  if (remCmd) {
+    const res = addDailyLearning(remCmd[1]);
+    return {
+      reply: res?.created
+        ? `[LEARNED] Saved for ${res.entry.date}:\n• ${res.entry.text}`
+        : `[LEARNED] Already saved today:\n• ${remCmd[1].trim()}`,
+      activeSkills: current,
+      skillMode: "auto",
+    };
+  }
+
+  if (cmd === "#memory" || cmd === "memory" || cmd === "rules") {
+    const mem = getMemorySummary();
+    const ruleLines = mem.rules.length
+      ? mem.rules.map((r, i) => `${i + 1}. ${r.text}`).join("\n")
+      : "(none yet — use #rule <text>)";
+    const lrnLines = mem.recentLearnings.length
+      ? mem.recentLearnings
+          .slice(0, 5)
+          .map((l) => `• [${l.date}] ${l.text}`)
+          .join("\n")
+      : "(none yet — use #remember <text>)";
+    return {
+      reply: `[MEMORY] Rules (${mem.rules.length}):\n${ruleLines}\n\nDaily Learnings (${mem.todayCount} today / ${mem.totalLearnings} total):\n${lrnLines}`,
+      activeSkills: current,
+      skillMode: "auto",
+    };
+  }
+
   return null;
 }
 
@@ -576,12 +785,60 @@ export function createAppServer() {
           openai: Boolean(process.env.OPENAI_API_KEY),
         },
         skillsCount: listSkills().length,
+        memoryRulesCount: getMemorySummary().rules.length,
+      });
+    }
+
+    if (req.method === "GET" && pathname === "/api/memory") {
+      return sendJson(req, res, 200, getMemorySummary());
+    }
+
+    if (req.method === "POST" && pathname === "/api/memory") {
+      let parsed;
+      try {
+        parsed = await readJsonBody(req);
+      } catch (err) {
+        return sendJson(req, res, err.statusCode || 400, {
+          error: err.message,
+        });
+      }
+      const text = typeof parsed.text === "string" ? parsed.text.trim() : "";
+      if (!text) {
+        return sendJson(req, res, 400, { error: "Missing 'text' string." });
+      }
+      const type = parsed.type === "learning" ? "learning" : "rule";
+      const result =
+        type === "learning"
+          ? addDailyLearning(text)
+          : addRule(text, "ui");
+      return sendJson(req, res, result?.created ? 201 : 200, {
+        ok: true,
+        type,
+        entry: result?.entry ?? null,
+        created: Boolean(result?.created),
+        memory: getMemorySummary(),
+      });
+    }
+
+    if (req.method === "DELETE" && pathname === "/api/memory") {
+      const reqUrl = new URL(req.url || "/", "http://localhost");
+      const id = reqUrl.searchParams.get("id") || "";
+      const type = reqUrl.searchParams.get("type") || "rule";
+      if (!id) {
+        return sendJson(req, res, 400, { error: "Missing 'id' parameter." });
+      }
+      const resDel =
+        type === "learning" ? removeDailyLearning(id) : removeRule(id);
+      return sendJson(req, res, 200, {
+        ok: resDel.removed,
+        memory: getMemorySummary(),
       });
     }
 
     if (req.method === "GET" && pathname === "/api/skills") {
       const reqUrl = new URL(req.url || "/", "http://localhost");
       const name = (reqUrl.searchParams.get("name") || "").trim();
+      const refresh = reqUrl.searchParams.get("refresh") === "1";
       if (name) {
         const skill = getSkillContent(name);
         if (!skill) {
@@ -589,8 +846,12 @@ export function createAppServer() {
         }
         return sendJson(req, res, 200, { skill });
       }
-      const skills = listSkills();
-      return sendJson(req, res, 200, { count: skills.length, skills });
+      const skills = listSkills({ force: refresh });
+      return sendJson(req, res, 200, {
+        count: skills.length,
+        refreshed: refresh,
+        skills,
+      });
     }
 
     if (req.method === "GET" && pathname === "/api/n8n/status") {
@@ -681,7 +942,10 @@ export function createAppServer() {
         ],
         cloud: [
           ...(process.env.GEMINI_API_KEY
-            ? [{ provider: "gemini", name: "gemini-3.5-flash-lite" }]
+            ? [
+                { provider: "gemini", name: "gemini-helium" },
+                { provider: "gemini", name: "gemini-3.5-flash-lite" },
+              ]
             : []),
           ...(process.env.OPENAI_API_KEY
             ? [{ provider: "openai", name: "gpt-4o-mini" }]
@@ -775,10 +1039,20 @@ export function createAppServer() {
         return sendJson(req, res, 400, { error: "Missing 'title' string." });
       }
       const todos = loadTodos();
+      const skills = Array.isArray(parsed.skills)
+        ? [
+            ...new Set(
+              parsed.skills
+                .filter((s) => typeof s === "string" && s.trim())
+                .map((s) => s.trim().slice(0, 60)),
+            ),
+          ].slice(0, 8)
+        : [];
       const todo = {
         id: `todo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
         title,
         done: Boolean(parsed.done),
+        ...(skills.length ? { skills } : {}),
         createdAt: new Date().toISOString(),
       };
       todos.push(todo);
@@ -836,7 +1110,8 @@ export function createAppServer() {
           });
         }
 
-        const safeHistory = sanitizeHistory(history);
+        const fastMode = parsed.fastMode !== false;
+        const safeHistory = sanitizeHistory(history, fastMode ? 1 : 10);
         const overrideKey = String(
           req.headers["x-gemini-api-key"] || "",
         ).trim();
@@ -875,8 +1150,24 @@ export function createAppServer() {
           }
         }
 
-        const skillContext = buildSkillPromptContext(explicitSkills);
-        const { reply, provider, warnings } = await runAiPipeline({
+        const learned = learnFromMessage(command);
+        const memoryContext = buildMemoryPromptContext();
+        const skillContext = [
+          fastMode
+            ? "Token-Saving Fast Mode: Be ultra-concise, direct, and avoid filler."
+            : "",
+          memoryContext,
+          buildSkillPromptContext(explicitSkills),
+        ]
+          .filter(Boolean)
+          .join("\n");
+        const {
+          reply,
+          provider,
+          warnings,
+          interactionId,
+          citations,
+        } = await runAiPipeline({
           command: effectiveCommand,
           agents,
           history: safeHistory,
@@ -884,6 +1175,14 @@ export function createAppServer() {
             typeof preferredModel === "string" ? preferredModel : "",
           overrideKey,
           skillContext,
+          previousInteractionId:
+            typeof parsed.previousInteractionId === "string"
+              ? parsed.previousInteractionId.trim()
+              : "",
+          googleSearch:
+            parsed.googleSearch !== undefined
+              ? Boolean(parsed.googleSearch)
+              : useDeepSearch,
         });
 
         const n8nPayload = {
@@ -915,6 +1214,11 @@ export function createAppServer() {
           reply,
           provider,
           pluginsTriggered,
+          ...(interactionId ? { interactionId } : {}),
+          ...(citations.length ? { citations } : {}),
+          ...(learned.rulesAdded.length || learned.learningsAdded.length
+            ? { learned }
+            : {}),
           ...(warnings.length ? { warnings } : {}),
         });
       } catch (err) {

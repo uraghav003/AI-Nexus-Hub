@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createAppServer, selectAgents } from "../server.mjs";
+
+process.env.LLAMACPP_HOST = process.env.LLAMACPP_HOST || "http://127.0.0.1:1";
+process.env.LMSTUDIO_HOST = process.env.LMSTUDIO_HOST || "http://127.0.0.1:1";
+
+const { createAppServer, selectAgents } = await import("../server.mjs");
 
 test("selectAgents assigns Planner and keyword specialists", () => {
   assert.deepEqual(selectAgents("hello"), ["Planner"]);

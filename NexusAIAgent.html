@@ -3,23 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Sari — Sovereign Socket & 1-to-1 AI Hub</title>
+    <title>Sari — AI Hub</title>
     <link
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap"
       rel="stylesheet"
     />
     <style>
       :root {
-        --bg: #07080d;
-        --panel: rgba(255, 255, 255, 0.035);
-        --border: rgba(255, 255, 255, 0.09);
+        --bg: #08090e;
+        --surface: rgba(255, 255, 255, 0.03);
+        --surface-strong: rgba(255, 255, 255, 0.055);
+        --border: rgba(255, 255, 255, 0.08);
+        --border-hover: rgba(255, 255, 255, 0.16);
         --primary: #6366f1;
+        --violet: #8b5cf6;
         --cyan: #22d3ee;
         --emerald: #10b981;
         --amber: #f59e0b;
         --red: #ef4444;
         --text: #f8fafc;
         --muted: #94a3b8;
+        --radius: 12px;
       }
 
       * {
@@ -29,24 +33,26 @@
       }
 
       body {
-        font-family: "Inter", sans-serif;
+        font-family: "Inter", system-ui, -apple-system, sans-serif;
         background: var(--bg);
         color: var(--text);
         min-height: 100vh;
+        display: flex;
+        flex-direction: column;
         background-image:
           radial-gradient(
-            circle at 12% 18%,
-            rgba(99, 102, 241, 0.16),
-            transparent 32%
+            circle at 12% 0%,
+            rgba(99, 102, 241, 0.12),
+            transparent 38%
           ),
           radial-gradient(
-            circle at 88% 12%,
-            rgba(34, 211, 238, 0.12),
-            transparent 28%
+            circle at 88% 4%,
+            rgba(34, 211, 238, 0.09),
+            transparent 32%
           );
       }
 
-      /* Top Socket Dock */
+      /* Header */
       .socket-dock {
         position: sticky;
         top: 0;
@@ -56,8 +62,8 @@
         align-items: center;
         justify-content: space-between;
         gap: 10px;
-        padding: 10px 20px;
-        background: rgba(7, 8, 13, 0.88);
+        padding: 12px 20px;
+        background: rgba(8, 9, 14, 0.86);
         -webkit-backdrop-filter: blur(14px);
         backdrop-filter: blur(14px);
         border-bottom: 1px solid var(--border);
@@ -68,16 +74,16 @@
         align-items: center;
         gap: 10px;
         font-weight: 600;
-        font-size: 0.92rem;
-        letter-spacing: 0.4px;
+        font-size: 0.94rem;
+        letter-spacing: 0.3px;
       }
 
       .socket-orb {
-        width: 12px;
-        height: 12px;
+        width: 10px;
+        height: 10px;
         border-radius: 50%;
         background: var(--emerald);
-        box-shadow: 0 0 12px var(--emerald);
+        box-shadow: 0 0 10px var(--emerald);
         transition:
           background 0.2s,
           box-shadow 0.2s;
@@ -92,56 +98,63 @@
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
       }
 
       .pill {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        padding: 5px 10px;
+        padding: 4px 10px;
         border-radius: 999px;
         border: 1px solid var(--border);
-        background: var(--panel);
+        background: var(--surface);
         color: var(--muted);
-        font-size: 0.75rem;
+        font-size: 0.72rem;
+        font-weight: 500;
       }
 
       .pill.healthy {
-        border-color: rgba(16, 185, 129, 0.4);
+        border-color: rgba(16, 185, 129, 0.38);
+        background: rgba(16, 185, 129, 0.08);
         color: #6ee7b7;
       }
 
       .pill.degraded {
-        border-color: rgba(245, 158, 11, 0.45);
+        border-color: rgba(245, 158, 11, 0.4);
+        background: rgba(245, 158, 11, 0.08);
         color: #fcd34d;
       }
 
+      /* Main Layout */
       .shell {
-        max-width: 920px;
+        width: 100%;
+        max-width: 980px;
         margin: 0 auto;
-        padding: 20px 18px 36px;
+        padding: 16px 20px 22px;
+        flex: 1;
         display: flex;
         flex-direction: column;
-        gap: 16px;
-      }
-
-      /* 1-to-1 Orchestration Pipeline */
-      .pipeline-card {
-        background: var(--panel);
-        border: 1px solid var(--border);
-        border-radius: 14px;
-        padding: 12px 14px;
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 10px;
       }
 
+      .mini-btn {
+        white-space: nowrap;
+      }
+
+      /* Compact Pipeline */
+      .pipeline-card {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+      }
+
       .pipe-step {
+        position: relative;
+        background: var(--surface);
         border: 1px solid var(--border);
         border-radius: 10px;
-        padding: 8px 10px;
-        background: rgba(255, 255, 255, 0.015);
+        padding: 9px 12px;
         transition:
           border-color 0.2s,
           background 0.2s;
@@ -149,19 +162,19 @@
 
       .pipe-step.active {
         border-color: var(--cyan);
-        background: rgba(34, 211, 238, 0.09);
+        background: rgba(34, 211, 238, 0.08);
       }
 
       .pipe-label {
-        font-size: 0.68rem;
+        font-size: 0.64rem;
         text-transform: uppercase;
         letter-spacing: 0.6px;
         color: var(--muted);
       }
 
       .pipe-value {
-        margin-top: 3px;
-        font-size: 0.82rem;
+        margin-top: 2px;
+        font-size: 0.8rem;
         font-weight: 600;
         color: var(--text);
         white-space: nowrap;
@@ -169,53 +182,12 @@
         text-overflow: ellipsis;
       }
 
-      /* Skills & Model Matrix */
+      /* Controls Bar */
       .control-panel {
-        background: var(--panel);
+        background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: 14px;
-        padding: 12px 14px;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-
-      .skills-grid {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-      }
-
-      .skill-btn {
-        border: 1px solid var(--border);
-        border-radius: 9px;
-        background: rgba(255, 255, 255, 0.02);
-        color: var(--muted);
-        font-size: 0.78rem;
-        font-family: inherit;
-        padding: 7px 12px;
-        cursor: pointer;
-        transition: all 0.2s;
-      }
-
-      .skill-btn:hover {
-        border-color: rgba(99, 102, 241, 0.5);
-        color: var(--text);
-      }
-
-      .skill-btn.active {
-        border-color: var(--primary);
-        background: rgba(99, 102, 241, 0.2);
-        color: var(--text);
-      }
-
-      .skill-btn.deep.active {
-        border-color: var(--cyan);
-        background: rgba(34, 211, 238, 0.16);
-        color: #a5f3fc;
-      }
-
-      .toolbar-row {
+        border-radius: var(--radius);
+        padding: 10px 12px;
         display: flex;
         flex-wrap: wrap;
         align-items: center;
@@ -223,63 +195,128 @@
         gap: 10px;
       }
 
-      .toolbar-group {
+      .skills-grid {
         display: flex;
         flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .skill-btn {
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: transparent;
+        color: var(--muted);
+        font-size: 0.75rem;
+        font-weight: 500;
+        font-family: inherit;
+        padding: 5px 11px;
+        cursor: pointer;
+        transition: all 0.16s ease;
+      }
+
+      .skill-btn:hover {
+        border-color: var(--border-hover);
+        color: var(--text);
+      }
+
+      .skill-btn.active {
+        border-color: rgba(99, 102, 241, 0.75);
+        background: rgba(99, 102, 241, 0.18);
+        color: #e0e7ff;
+      }
+
+      .skill-btn.deep.active {
+        border-color: rgba(34, 211, 238, 0.75);
+        background: rgba(34, 211, 238, 0.14);
+        color: #a5f3fc;
+      }
+
+      .model-group {
+        display: flex;
         align-items: center;
         gap: 8px;
       }
 
-      .model-select,
-      .plugins-input {
-        background: rgba(15, 23, 42, 0.92);
-        color: var(--text);
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 7px 10px;
-        font-size: 0.78rem;
-        font-family: inherit;
-        outline: none;
+      .model-label {
+        color: var(--muted);
+        font-size: 0.75rem;
       }
 
-      .mini-btn {
-        background: rgba(99, 102, 241, 0.14);
+      .model-select,
+      .plugins-input {
+        background: #0f1320;
         color: var(--text);
-        border: 1px solid rgba(99, 102, 241, 0.35);
+        border: 1px solid var(--border);
         border-radius: 8px;
         padding: 6px 10px;
         font-size: 0.76rem;
         font-family: inherit;
-        cursor: pointer;
-        transition:
-          background 0.2s,
-          border-color 0.2s;
+        outline: none;
+        transition: border-color 0.16s;
       }
 
-      .mini-btn:hover {
-        background: rgba(99, 102, 241, 0.26);
-        border-color: var(--primary);
+      .model-select:focus,
+      .plugins-input:focus {
+        border-color: rgba(99, 102, 241, 0.65);
+      }
+
+      /* Buttons */
+      .mini-btn {
+        background: var(--surface-strong);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 5px 10px;
+        font-size: 0.73rem;
+        font-weight: 500;
+        font-family: inherit;
+        cursor: pointer;
+        transition:
+          background 0.16s,
+          border-color 0.16s;
+      }
+
+      .mini-btn:hover:not(:disabled) {
+        background: rgba(99, 102, 241, 0.2);
+        border-color: rgba(99, 102, 241, 0.5);
+      }
+
+      .mini-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .mini-btn.active {
+        border-color: rgba(99, 102, 241, 0.65);
+        background: rgba(99, 102, 241, 0.2);
+        color: #e0e7ff;
       }
 
       .mini-btn.listening {
         border-color: var(--red);
-        background: rgba(239, 68, 68, 0.22);
+        background: rgba(239, 68, 68, 0.2);
         color: #fecaca;
       }
 
+      /* Drawers */
       .plugins-panel {
         display: none;
         flex-direction: column;
         gap: 10px;
         padding: 12px 14px;
-        border-radius: 12px;
+        border-radius: var(--radius);
         border: 1px solid var(--border);
-        background: var(--panel);
-        font-size: 0.8rem;
+        background: rgba(15, 19, 32, 0.75);
+        font-size: 0.78rem;
       }
 
       .plugins-panel.open {
         display: flex;
+      }
+
+      .drawer-hint {
+        color: var(--muted);
+        font-size: 0.74rem;
       }
 
       .plugins-form {
@@ -296,7 +333,7 @@
       .plugin-list {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: 6px;
       }
 
       .plugin-tag {
@@ -307,7 +344,7 @@
         border-radius: 999px;
         border: 1px solid rgba(99, 102, 241, 0.35);
         background: rgba(99, 102, 241, 0.12);
-        font-size: 0.75rem;
+        font-size: 0.74rem;
       }
 
       .plugin-tag button {
@@ -315,17 +352,42 @@
         border: none;
         color: var(--muted);
         cursor: pointer;
+        font-size: 0.9rem;
+        line-height: 1;
+      }
+
+      .plugin-tag button:hover {
+        color: var(--text);
+      }
+
+      .todo-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
       }
 
       .todo-item {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: 10px;
         padding: 7px 10px;
         border-radius: 8px;
         border: 1px solid var(--border);
         background: rgba(255, 255, 255, 0.02);
+      }
+
+      .todo-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        flex: 1;
+      }
+
+      .todo-actions {
+        display: flex;
+        gap: 6px;
       }
 
       .todo-item.done span {
@@ -333,12 +395,230 @@
         color: var(--muted);
       }
 
-      /* Command Input */
-      .command-box {
-        background: var(--panel);
+      /* Workspace Terminal */
+      .terminal-card {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: 14px;
-        padding: 8px 12px;
+        border-radius: var(--radius);
+        overflow: hidden;
+        min-height: 360px;
+      }
+
+      .card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 14px;
+        border-bottom: 1px solid var(--border);
+        font-size: 0.76rem;
+        color: var(--muted);
+      }
+
+      .card-header-meta {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .mode-hint {
+        color: var(--muted);
+        font-size: 0.72rem;
+      }
+
+      .terminal-container {
+        flex: 1;
+        padding: 14px 16px;
+        height: calc(100vh - 330px);
+        min-height: 320px;
+        max-height: 580px;
+        overflow-y: auto;
+        font-family: "Fira Code", ui-monospace, monospace;
+        font-size: 0.81rem;
+        line-height: 1.6;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        background: rgba(0, 0, 0, 0.3);
+      }
+
+      .terminal-container::-webkit-scrollbar {
+        width: 8px;
+      }
+
+      .terminal-container::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.12);
+        border-radius: 999px;
+      }
+
+      .log-entry {
+        white-space: pre-wrap;
+        word-break: break-word;
+        padding: 2px 0;
+      }
+
+      .log-entry.system {
+        color: var(--muted);
+      }
+
+      .log-entry.user {
+        color: #bfdbfe;
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: rgba(59, 130, 246, 0.1);
+        border-left: 2px solid #60a5fa;
+      }
+
+      .log-entry.thinking {
+        color: var(--amber);
+        font-size: 0.76rem;
+      }
+
+      .log-entry.agent {
+        color: #ddd6fe;
+        font-size: 0.76rem;
+      }
+
+      .log-entry.web {
+        color: #67e8f9;
+        font-size: 0.76rem;
+      }
+
+      .log-entry.success {
+        color: #d1fae5;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: rgba(16, 185, 129, 0.08);
+        border-left: 2px solid var(--emerald);
+      }
+
+      .log-entry.error {
+        color: #fecaca;
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: rgba(239, 68, 68, 0.1);
+        border-left: 2px solid var(--red);
+      }
+
+      /* Command Input Bar */
+      .command-box {
+        position: relative;
+        background: var(--surface-strong);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 6px 8px 6px 14px;
+        transition:
+          border-color 0.16s,
+          box-shadow 0.16s;
+      }
+
+      .command-box:focus-within {
+        border-color: rgba(99, 102, 241, 0.6);
+        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+      }
+
+      .attached-skills-bar {
+        display: none;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 2px 2px 8px;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 4px;
+      }
+
+      .attached-skills-bar.has-items {
+        display: flex;
+      }
+
+      .attached-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 8px;
+        border-radius: 999px;
+        border: 1px solid rgba(34, 211, 238, 0.35);
+        background: rgba(34, 211, 238, 0.08);
+        color: #67e8f9;
+        font-size: 0.72rem;
+        font-family: "Fira Code", monospace;
+      }
+
+      .attached-chip button {
+        background: transparent;
+        border: none;
+        color: #a5f3fc;
+        cursor: pointer;
+        font-size: 0.85rem;
+        line-height: 1;
+      }
+
+      .hash-picker {
+        display: none;
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: calc(100% + 8px);
+        z-index: 60;
+        max-height: 260px;
+        overflow-y: auto;
+        background: rgba(12, 14, 22, 0.97);
+        border: 1px solid var(--border-hover);
+        border-radius: 12px;
+        padding: 6px;
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+        -webkit-backdrop-filter: blur(16px);
+        backdrop-filter: blur(16px);
+      }
+
+      .hash-picker.open {
+        display: block;
+      }
+
+      .hash-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 7px 10px;
+        border: none;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--text);
+        font-family: inherit;
+        font-size: 0.8rem;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .hash-item:hover,
+      .hash-item.active {
+        background: rgba(99, 102, 241, 0.18);
+      }
+
+      .hash-item-name {
+        font-family: "Fira Code", monospace;
+        color: #c7d2fe;
+        font-weight: 500;
+      }
+
+      .hash-item-source {
+        font-size: 0.7rem;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      .hash-item-desc {
+        display: block;
+        font-size: 0.72rem;
+        color: var(--muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 560px;
       }
 
       .input-wrapper {
@@ -347,93 +627,60 @@
         gap: 8px;
       }
 
+      .prompt-caret {
+        color: var(--primary);
+        font-family: "Fira Code", monospace;
+        font-weight: 600;
+      }
+
       .input-wrapper input {
         flex: 1;
         background: transparent;
         border: none;
         color: var(--text);
-        font-size: 0.96rem;
+        font-size: 0.92rem;
         font-family: inherit;
         outline: none;
-        padding: 8px 4px;
+        padding: 8px 2px;
       }
 
       .execute-btn {
-        background: linear-gradient(135deg, var(--primary), #8b5cf6);
+        background: linear-gradient(135deg, var(--primary), var(--violet));
         color: #fff;
         border: none;
-        border-radius: 10px;
-        padding: 10px 18px;
+        border-radius: 9px;
+        padding: 9px 18px;
         font-weight: 600;
-        font-size: 0.86rem;
+        font-size: 0.83rem;
+        font-family: inherit;
         cursor: pointer;
+        transition: opacity 0.16s;
+      }
+
+      .execute-btn:hover:not(:disabled) {
+        opacity: 0.92;
       }
 
       .execute-btn:disabled {
-        opacity: 0.6;
+        opacity: 0.55;
         cursor: not-allowed;
       }
 
-      /* Workspace Terminal */
-      .terminal-card {
-        background: var(--panel);
-        border: 1px solid var(--border);
-        border-radius: 14px;
-        overflow: hidden;
-      }
-
-      .card-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 10px 14px;
-        border-bottom: 1px solid var(--border);
-        font-size: 0.84rem;
-        color: var(--muted);
-      }
-
-      .terminal-container {
-        padding: 14px;
-        height: 330px;
-        overflow-y: auto;
-        font-family: "Fira Code", monospace;
-        font-size: 0.83rem;
-        line-height: 1.55;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        background: rgba(0, 0, 0, 0.35);
-      }
-
-      .log-entry {
-        white-space: pre-wrap;
-        word-break: break-word;
-      }
-      .log-entry.system {
-        color: var(--muted);
-      }
-      .log-entry.user {
-        color: #93c5fd;
-      }
-      .log-entry.thinking {
-        color: var(--amber);
-      }
-      .log-entry.agent {
-        color: #c4b5fd;
-      }
-      .log-entry.web {
-        color: #67e8f9;
-      }
-      .log-entry.success {
-        color: #6ee7b7;
-      }
-      .log-entry.error {
-        color: #fca5a5;
-      }
-
       @media (max-width: 680px) {
+        .socket-dock {
+          padding: 10px 14px;
+        }
+        .shell {
+          padding: 12px 12px 20px;
+        }
         .pipeline-card {
           grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .mode-hint {
+          display: none;
+        }
+        .terminal-container {
+          height: calc(100vh - 380px);
         }
       }
     </style>
@@ -442,13 +689,25 @@
     <header class="socket-dock">
       <div class="socket-brand">
         <div class="socket-orb" id="socket-orb"></div>
-        <span>SARI // SOCKET HUB</span>
+        <span>Sari Hub</span>
         <span class="pill" id="status-text">Ready</span>
       </div>
       <div class="socket-controls">
         <span class="pill" id="doctor-pill">Doctor: checking…</span>
-        <button type="button" id="doctor-btn" class="mini-btn">
-          Run Doctor
+        <button type="button" id="doctor-btn" class="mini-btn">Doctor</button>
+        <button
+          type="button"
+          id="fast-btn"
+          class="mini-btn active"
+          title="Token-Saving Fast Mode (-1 turn buffer)"
+        >
+          Fast: On
+        </button>
+        <button type="button" id="memory-toggle-btn" class="mini-btn">
+          Memory
+        </button>
+        <button type="button" id="skills-toggle-btn" class="mini-btn">
+          Skills
         </button>
         <button type="button" id="todos-toggle-btn" class="mini-btn">
           Todos
@@ -456,21 +715,16 @@
         <button type="button" id="plugins-toggle-btn" class="mini-btn">
           Plugins
         </button>
-        <button type="button" id="tts-btn" class="mini-btn">
-          Voice Out: Off
-        </button>
+        <button type="button" id="tts-btn" class="mini-btn">Voice: Off</button>
         <button type="button" id="clear-btn" class="mini-btn">Clear</button>
       </div>
     </header>
 
     <main class="shell">
       <!-- 1-to-1 Orchestration Flow -->
-      <section
-        class="pipeline-card"
-        aria-label="1-to-1 Agent Orchestration Flow"
-      >
+      <section class="pipeline-card" aria-label="Agent Orchestration Flow">
         <div class="pipe-step" id="pipe-cmd">
-          <div class="pipe-label">1. CMD</div>
+          <div class="pipe-label">1. Command</div>
           <div class="pipe-value" id="pipe-cmd-val">Waiting…</div>
         </div>
         <div class="pipe-step" id="pipe-lead">
@@ -478,7 +732,7 @@
           <div class="pipe-value" id="pipe-lead-val">Sari Orchestrator</div>
         </div>
         <div class="pipe-step" id="pipe-sub">
-          <div class="pipe-label">3. Subagent Helpers</div>
+          <div class="pipe-label">3. Skills</div>
           <div class="pipe-value" id="pipe-sub-val">Auto Route</div>
         </div>
         <div class="pipe-step" id="pipe-model">
@@ -487,11 +741,11 @@
         </div>
       </section>
 
-      <!-- Skills (Auto vs Developer) + Model Selector -->
+      <!-- Skills & Model Bar -->
       <section class="control-panel" aria-label="Skills and Model Controls">
         <div class="skills-grid" id="skills-grid">
           <button type="button" class="skill-btn active" data-skill="AUTO">
-            Skill: Auto
+            Auto
           </button>
           <button type="button" class="skill-btn" data-skill="Planner">
             Planner
@@ -506,57 +760,132 @@
             Reviewer
           </button>
           <button type="button" class="skill-btn deep" data-skill="DeepSearch">
-            Web DeepSearch
+            Web Search
           </button>
         </div>
-        <div class="toolbar-row">
-          <div class="toolbar-group">
-            <label
-              for="model-select"
-              style="color: var(--muted); font-size: 0.78rem"
-              >Model:</label
-            >
-            <select
-              id="model-select"
-              class="model-select"
-              aria-label="Select local AI model"
-            >
-              <option value="">Auto (Local Pipeline)</option>
-            </select>
-          </div>
-          <span style="color: var(--muted); font-size: 0.74rem" id="mode-hint">
-            Mode: Auto Skills + Auto Model (click any Skill or Model to
-            override)
-          </span>
+        <div class="model-group">
+          <label for="model-select" class="model-label">Model</label>
+          <select
+            id="model-select"
+            class="model-select"
+            aria-label="Select AI model"
+          >
+            <option value="">Auto (Pipeline)</option>
+          </select>
         </div>
       </section>
 
       <!-- Todos Drawer -->
-      <section id="todos-panel" class="plugins-panel" aria-label="Task and Todo queue">
-        <div style="color: var(--muted);">Task & Todo Queue (click Run to execute with Sari):</div>
+      <section
+        id="todos-panel"
+        class="plugins-panel"
+        aria-label="Task and Todo queue"
+      >
+        <div class="drawer-hint">Task Queue — click Run to send to Sari.</div>
         <form id="todo-form" class="plugins-form">
-          <input type="text" id="todo-title" class="plugins-input" placeholder="Add a todo task for Sari..." required />
-          <button type="submit" class="mini-btn">Add Todo</button>
+          <input
+            type="text"
+            id="todo-title"
+            class="plugins-input"
+            placeholder="Add a task..."
+            required
+          />
+          <button type="submit" class="mini-btn">Add</button>
         </form>
-        <div id="todo-list" style="display: flex; flex-direction: column; gap: 6px;"></div>
+        <div id="todo-list" class="todo-list"></div>
       </section>
 
-      <!-- Plugins & Automation Drawer -->
+      <!-- Memory & Rules Drawer -->
+      <section
+        id="memory-panel"
+        class="plugins-panel"
+        aria-label="Permanent rules and daily learning memory"
+      >
+        <div class="drawer-hint" id="memory-summary">
+          Permanent Rules (never forgotten) & Daily Learnings.
+        </div>
+        <form id="memory-form" class="plugins-form">
+          <select
+            id="memory-type"
+            class="model-select"
+            aria-label="Memory entry type"
+          >
+            <option value="rule">Permanent Rule</option>
+            <option value="learning">Daily Learning</option>
+          </select>
+          <input
+            type="text"
+            id="memory-text"
+            class="plugins-input"
+            placeholder="e.g. Always reply concisely in bullet points"
+            required
+          />
+          <button type="submit" class="mini-btn">Save</button>
+        </form>
+        <div id="memory-list" class="todo-list"></div>
+      </section>
+
+      <!-- Skills Library Drawer -->
+      <section
+        id="skills-panel"
+        class="plugins-panel"
+        aria-label="Installed SKILL.md library"
+      >
+        <div class="drawer-hint" id="skills-summary">
+          Loading installed skills…
+        </div>
+        <div class="plugins-form">
+          <input
+            type="text"
+            id="skills-search"
+            class="plugins-input"
+            placeholder="Search skills by name, description, or plugin..."
+            aria-label="Search skills"
+          />
+          <button type="button" id="skills-reload-btn" class="mini-btn">
+            Reload
+          </button>
+          <button type="button" id="skills-clear-btn" class="mini-btn">
+            Reset
+          </button>
+        </div>
+        <div
+          id="skills-filter-bar"
+          class="plugin-list"
+          style="margin-bottom: 8px"
+        ></div>
+        <div
+          id="skills-grid"
+          class="plugin-list"
+          style="max-height: 150px; overflow-y: auto; gap: 4px"
+        ></div>
+        <div
+          class="drawer-hint"
+          id="skills-todo-bar"
+          style="margin-top: 6px; display: none; align-items: center; gap: 6px"
+        >
+          <span id="skills-todo-hint"></span>
+          <button type="button" id="skills-to-todo-btn" class="mini-btn">
+            + Todo
+          </button>
+        </div>
+      </section>
+
+      <!-- Plugins Drawer -->
       <section
         id="plugins-panel"
         class="plugins-panel"
         aria-label="App and automation plugins"
       >
-        <div style="color: var(--muted)">
-          Connect any external app or automation webhook (n8n, Zapier, Make,
-          Cloudflare Worker):
+        <div class="drawer-hint">
+          Webhook Plugins — n8n, Zapier, Make, Cloudflare Workers.
         </div>
         <form id="plugin-form" class="plugins-form">
           <input
             type="text"
             id="plugin-name"
             class="plugins-input"
-            placeholder="App name (e.g. n8n)"
+            placeholder="Name (e.g. n8n)"
             required
           />
           <input
@@ -571,20 +900,43 @@
         <div id="plugin-list" class="plugin-list"></div>
       </section>
 
+      <!-- Workspace -->
+      <section class="terminal-card">
+        <div class="card-header">
+          <span>Workspace</span>
+          <div class="card-header-meta">
+            <span class="mode-hint" id="mode-hint">
+              Skills: Auto | Model: Auto
+            </span>
+            <span class="pill" id="provider-badge">Ready</span>
+          </div>
+        </div>
+        <div class="terminal-container" id="terminal">
+          <div class="log-entry system">
+            Sari Hub ready. Ask anything or pick skills above.
+          </div>
+        </div>
+      </section>
+
       <!-- Command Bar -->
       <section class="command-box">
+        <div
+          id="hash-picker"
+          class="hash-picker"
+          role="listbox"
+          aria-label="Skills autocomplete"
+        ></div>
+        <div
+          id="attached-skills-bar"
+          class="attached-skills-bar"
+          aria-label="Attached skills"
+        ></div>
         <form id="command-form" class="input-wrapper">
-          <span
-            style="
-              color: var(--primary);
-              font-family: &quot;Fira Code&quot;, monospace;
-            "
-            >&gt;</span
-          >
+          <span class="prompt-caret">&gt;</span>
           <input
             type="text"
             id="command-input"
-            placeholder="Ask Sari anything, enable Web DeepSearch, or use Mic..."
+            placeholder="Message Sari... (type # for skills, #reload to refresh)"
             autocomplete="off"
             aria-label="Message Sari"
           />
@@ -593,19 +945,6 @@
             Send
           </button>
         </form>
-      </section>
-
-      <!-- Workspace -->
-      <section class="terminal-card">
-        <div class="card-header">
-          <span>Sari's Workspace (1-to-1 Live Trace)</span>
-          <span id="provider-badge">Ready</span>
-        </div>
-        <div class="terminal-container" id="terminal">
-          <div class="log-entry system">
-            Sari Socket Hub is online. 1-to-1 orchestration ready.
-          </div>
-        </div>
       </section>
     </main>
 
@@ -621,8 +960,29 @@
         const modelSelect = document.getElementById("model-select");
         const doctorPill = document.getElementById("doctor-pill");
         const doctorBtn = document.getElementById("doctor-btn");
+        const fastBtn = document.getElementById("fast-btn");
         const pluginsToggleBtn = document.getElementById("plugins-toggle-btn");
         const pluginsPanel = document.getElementById("plugins-panel");
+        const skillsToggleBtn = document.getElementById("skills-toggle-btn");
+        const skillsPanel = document.getElementById("skills-panel");
+        const memoryToggleBtn = document.getElementById("memory-toggle-btn");
+        const memoryPanel = document.getElementById("memory-panel");
+        const memorySummary = document.getElementById("memory-summary");
+        const memoryForm = document.getElementById("memory-form");
+        const memoryType = document.getElementById("memory-type");
+        const memoryText = document.getElementById("memory-text");
+        const memoryList = document.getElementById("memory-list");
+        const skillsSummary = document.getElementById("skills-summary");
+        const skillsSearch = document.getElementById("skills-search");
+        const skillsReloadBtn = document.getElementById("skills-reload-btn");
+        const skillsClearBtn = document.getElementById("skills-clear-btn");
+        const skillsFilterBar = document.getElementById("skills-filter-bar");
+        const skillsGrid = document.getElementById("skills-grid");
+        const skillsTodoBar = document.getElementById("skills-todo-bar");
+        const skillsTodoHint = document.getElementById("skills-todo-hint");
+        const skillsToTodoBtn = document.getElementById("skills-to-todo-btn");
+        const hashPicker = document.getElementById("hash-picker");
+        const attachedSkillsBar = document.getElementById("attached-skills-bar");
         const todosToggleBtn = document.getElementById("todos-toggle-btn");
         const todosPanel = document.getElementById("todos-panel");
         const todoForm = document.getElementById("todo-form");
@@ -651,6 +1011,13 @@
         const chatHistory = [];
         const selectedSkills = new Set();
         let voiceOutEnabled = false;
+        let fastModeEnabled = true;
+
+        fastBtn.addEventListener("click", () => {
+          fastModeEnabled = !fastModeEnabled;
+          fastBtn.textContent = `Fast: ${fastModeEnabled ? "On" : "Off"}`;
+          fastBtn.classList.toggle("active", fastModeEnabled);
+        });
 
         function updateSkillUI() {
           const isAuto = selectedSkills.size === 0;
@@ -664,9 +1031,30 @@
           pipeSubVal.textContent = isAuto
             ? "Auto Route"
             : [...selectedSkills].join(", ");
-          const modelLabel = modelSelect.value || "Auto Pipeline";
-          pipeModelVal.textContent = modelLabel;
-          modeHint.textContent = `Skills: ${isAuto ? "Auto" : "Developer"} | Model: ${modelSelect.value ? "Developer" : "Auto"}`;
+          skillsTodoBar.style.display = isAuto ? "none" : "flex";
+          skillsTodoHint.textContent = isAuto
+            ? ""
+            : `${selectedSkills.size} selected`;
+          attachedSkillsBar.innerHTML = "";
+          attachedSkillsBar.classList.toggle("has-items", !isAuto);
+          for (const skillName of selectedSkills) {
+            const chip = document.createElement("span");
+            chip.className = "attached-chip";
+            chip.textContent = `#${skillName} `;
+            const rm = document.createElement("button");
+            rm.type = "button";
+            rm.setAttribute("aria-label", `Remove ${skillName}`);
+            rm.textContent = "×";
+            rm.addEventListener("click", () => {
+              selectedSkills.delete(skillName);
+              updateSkillUI();
+              renderSkillsLibrary();
+            });
+            chip.appendChild(rm);
+            attachedSkillsBar.appendChild(chip);
+          }
+          pipeModelVal.textContent = modelSelect.value || "Auto Pipeline";
+          modeHint.textContent = `Skills: ${isAuto ? "Auto" : "Manual"} | Model: ${modelSelect.value ? "Manual" : "Auto"}`;
         }
 
         skillButtons.forEach((btn) => {
@@ -686,13 +1074,434 @@
         modelSelect.addEventListener("change", updateSkillUI);
 
         pluginsToggleBtn.addEventListener("click", () => {
-          pluginsPanel.classList.toggle("open");
-          if (pluginsPanel.classList.contains("open")) loadPluginsUI();
+          const open = pluginsPanel.classList.toggle("open");
+          pluginsToggleBtn.classList.toggle("active", open);
+          if (open) {
+            todosPanel.classList.remove("open");
+            todosToggleBtn.classList.remove("active");
+            skillsPanel.classList.remove("open");
+            skillsToggleBtn.classList.remove("active");
+            loadPluginsUI();
+          }
+        });
+
+        let allSkills = [];
+        let activeSkillSource = "all";
+
+        function renderSkillsLibrary() {
+          const query = (skillsSearch.value || "").trim().toLowerCase();
+          const filtered = allSkills.filter((s) => {
+            const matchSource =
+              activeSkillSource === "all" ||
+              (activeSkillSource === "plugins"
+                ? s.source.startsWith("plugin:")
+                : s.source === activeSkillSource);
+            if (!matchSource) return false;
+            if (!query) return true;
+            return (
+              s.name.toLowerCase().includes(query) ||
+              s.description.toLowerCase().includes(query) ||
+              s.source.toLowerCase().includes(query)
+            );
+          });
+
+          skillsSummary.textContent = `${filtered.length}/${allSkills.length} skills — click to attach`;
+          skillsGrid.innerHTML = "";
+          if (filtered.length === 0) {
+            const empty = document.createElement("div");
+            empty.className = "drawer-hint";
+            empty.textContent = "No matching skills.";
+            skillsGrid.appendChild(empty);
+            return;
+          }
+
+          for (const skill of filtered) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            const isSelected = selectedSkills.has(skill.name);
+            btn.className = `skill-btn${isSelected ? " active" : ""}`;
+            btn.style.padding = "3px 8px";
+            btn.style.fontSize = "0.71rem";
+            btn.title = `${skill.source}${skill.description ? " — " + skill.description : ""}`;
+            btn.textContent = skill.name;
+            btn.addEventListener("click", () => {
+              if (selectedSkills.has(skill.name)) {
+                selectedSkills.delete(skill.name);
+              } else {
+                selectedSkills.add(skill.name);
+              }
+              updateSkillUI();
+              renderSkillsLibrary();
+            });
+            skillsGrid.appendChild(btn);
+          }
+        }
+
+        async function loadSkillsUI(force = false) {
+          try {
+            const url = force
+              ? `${apiBase}/api/skills?refresh=1`
+              : `${apiBase}/api/skills`;
+            const res = await fetch(url);
+            if (!res.ok) return;
+            const data = await res.json();
+            allSkills = Array.isArray(data.skills) ? data.skills : [];
+            skillsToggleBtn.textContent = `Skills (${allSkills.length})`;
+            skillsFilterBar.innerHTML = "";
+            const sources = [
+              { id: "all", label: `All (${allSkills.length})` },
+              {
+                id: "workspace",
+                label: `Workspace (${allSkills.filter((s) => s.source === "workspace").length})`,
+              },
+              {
+                id: "agents",
+                label: `Agents (${allSkills.filter((s) => s.source === "agents").length})`,
+              },
+              {
+                id: "gemini",
+                label: `Gemini (${allSkills.filter((s) => s.source === "gemini").length})`,
+              },
+              {
+                id: "plugins",
+                label: `Plugins (${allSkills.filter((s) => s.source.startsWith("plugin:")).length})`,
+              },
+            ];
+            for (const src of sources) {
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = `mini-btn${activeSkillSource === src.id ? " active" : ""}`;
+              btn.textContent = src.label;
+              btn.addEventListener("click", () => {
+                activeSkillSource = src.id;
+                [...skillsFilterBar.children].forEach((el) =>
+                  el.classList.remove("active"),
+                );
+                btn.classList.add("active");
+                renderSkillsLibrary();
+              });
+              skillsFilterBar.appendChild(btn);
+            }
+            renderSkillsLibrary();
+            if (force) {
+              appendLog(
+                `[SKILLS] Reloaded ${allSkills.length} SKILL.md skill(s) from disk.`,
+                "system",
+              );
+            }
+          } catch {
+            skillsSummary.textContent = "Failed to load skills.";
+          }
+        }
+
+        let hashMatches = [];
+        let hashActiveIndex = 0;
+
+        function closeHashPicker() {
+          hashPicker.classList.remove("open");
+          hashMatches = [];
+          hashActiveIndex = 0;
+        }
+
+        function getHashQuery() {
+          const val = input.value;
+          const pos = input.selectionStart ?? val.length;
+          const before = val.slice(0, pos);
+          const match = before.match(/(?:^|\s)#([^\s#]*)$/);
+          return match ? { query: match[1].toLowerCase(), index: pos - match[1].length - 1, end: pos } : null;
+        }
+
+        function renderHashPicker() {
+          const info = getHashQuery();
+          if (!info) {
+            closeHashPicker();
+            return;
+          }
+          const q = info.query;
+          const items = [];
+          if (!q || "reload".startsWith(q) || "refresh".startsWith(q)) {
+            items.push({
+              kind: "reload",
+              name: "reload",
+              source: "action",
+              description:
+                "Reload all SKILL.md skills from disk (/api/skills?refresh=1)",
+            });
+          }
+          if (!q || "rule".startsWith(q)) {
+            items.push({
+              kind: "template",
+              prefix: "#rule ",
+              name: "rule",
+              source: "memory",
+              description: "Save a permanent rule Sari will never forget",
+            });
+          }
+          if (!q || "remember".startsWith(q)) {
+            items.push({
+              kind: "template",
+              prefix: "#remember ",
+              name: "remember",
+              source: "memory",
+              description: "Save a daily learning note for today",
+            });
+          }
+          if (!q || "memory".startsWith(q)) {
+            items.push({
+              kind: "memory-show",
+              name: "memory",
+              source: "memory",
+              description: "Show saved permanent rules & daily learnings",
+            });
+          }
+          for (const s of allSkills) {
+            if (
+              !q ||
+              s.name.toLowerCase().includes(q) ||
+              s.source.toLowerCase().includes(q)
+            ) {
+              items.push({ kind: "skill", ...s });
+              if (items.length >= 12) break;
+            }
+          }
+          hashMatches = items;
+          hashActiveIndex = Math.min(hashActiveIndex, Math.max(0, items.length - 1));
+          hashPicker.innerHTML = "";
+          if (items.length === 0) {
+            closeHashPicker();
+            return;
+          }
+          items.forEach((item, idx) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = `hash-item${idx === hashActiveIndex ? " active" : ""}`;
+            const left = document.createElement("div");
+            left.style.minWidth = "0";
+            const nameEl = document.createElement("span");
+            nameEl.className = "hash-item-name";
+            nameEl.textContent = `#${item.name}`;
+            left.appendChild(nameEl);
+            if (item.description) {
+              const descEl = document.createElement("span");
+              descEl.className = "hash-item-desc";
+              descEl.textContent = item.description;
+              left.appendChild(descEl);
+            }
+            const srcEl = document.createElement("span");
+            srcEl.className = "hash-item-source";
+            srcEl.textContent = item.source;
+            btn.append(left, srcEl);
+            btn.addEventListener("mousedown", (e) => {
+              e.preventDefault();
+              applyHashItem(item);
+            });
+            hashPicker.appendChild(btn);
+          });
+          hashPicker.classList.add("open");
+        }
+
+        function applyHashItem(item) {
+          const info = getHashQuery();
+          if (info) {
+            const before = input.value.slice(0, info.index);
+            const after = input.value.slice(info.end);
+            input.value = `${before}${after}`.replace(/^\s+/, "");
+          }
+          closeHashPicker();
+          if (item.kind === "reload") {
+            loadSkillsUI(true);
+            return;
+          }
+          if (item.kind === "template") {
+            input.value = item.prefix;
+            input.focus();
+            return;
+          }
+          if (item.kind === "memory-show") {
+            input.value = "#memory";
+            form.requestSubmit();
+            return;
+          }
+          selectedSkills.add(item.name);
+          updateSkillUI();
+          renderSkillsLibrary();
+          input.focus();
+        }
+
+        input.addEventListener("input", () => {
+          hashActiveIndex = 0;
+          renderHashPicker();
+        });
+
+        input.addEventListener("keydown", (e) => {
+          if (!hashPicker.classList.contains("open") || hashMatches.length === 0) {
+            return;
+          }
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            hashActiveIndex = (hashActiveIndex + 1) % hashMatches.length;
+            renderHashPicker();
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            hashActiveIndex =
+              (hashActiveIndex - 1 + hashMatches.length) % hashMatches.length;
+            renderHashPicker();
+          } else if (e.key === "Enter" || e.key === "Tab") {
+            e.preventDefault();
+            applyHashItem(hashMatches[hashActiveIndex]);
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            closeHashPicker();
+          }
+        });
+
+        input.addEventListener("blur", () => {
+          setTimeout(closeHashPicker, 120);
+        });
+
+        skillsReloadBtn.addEventListener("click", () => loadSkillsUI(true));
+
+        async function loadMemoryUI() {
+          try {
+            const res = await fetch(`${apiBase}/api/memory`);
+            if (!res.ok) return;
+            const mem = await res.json();
+            memoryToggleBtn.textContent = `Memory (${mem.rules.length})`;
+            memorySummary.textContent = `${mem.rules.length} permanent rule(s) • ${mem.todayCount} learning(s) today (${mem.totalLearnings} total)`;
+            memoryList.innerHTML = "";
+
+            const rows = [
+              ...(mem.rules || []).map((r) => ({
+                id: r.id,
+                type: "rule",
+                badge: "RULE",
+                text: r.text,
+              })),
+              ...(mem.recentLearnings || []).slice(0, 12).map((l) => ({
+                id: l.id,
+                type: "learning",
+                badge: l.date,
+                text: l.text,
+              })),
+            ];
+
+            if (rows.length === 0) {
+              const empty = document.createElement("div");
+              empty.className = "drawer-hint";
+              empty.textContent =
+                'No rules or learnings yet. Add one above or type "#rule ..." / "remember ..." in chat.';
+              memoryList.appendChild(empty);
+              return;
+            }
+
+            for (const item of rows) {
+              const row = document.createElement("div");
+              row.className = "todo-item";
+              const left = document.createElement("div");
+              left.className = "todo-left";
+              const pill = document.createElement("span");
+              pill.className = `pill${item.type === "rule" ? " healthy" : ""}`;
+              pill.textContent = item.badge;
+              const txt = document.createElement("span");
+              txt.textContent = item.text;
+              left.append(pill, txt);
+              const delBtn = document.createElement("button");
+              delBtn.type = "button";
+              delBtn.className = "mini-btn";
+              delBtn.textContent = "×";
+              delBtn.addEventListener("click", async () => {
+                await fetch(
+                  `${apiBase}/api/memory?id=${encodeURIComponent(item.id)}&type=${item.type}`,
+                  { method: "DELETE" },
+                );
+                loadMemoryUI();
+              });
+              row.append(left, delBtn);
+              memoryList.appendChild(row);
+            }
+          } catch {}
+        }
+
+        memoryForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const text = memoryText.value.trim();
+          if (!text) return;
+          const res = await fetch(`${apiBase}/api/memory`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ type: memoryType.value, text }),
+          });
+          if (res.ok) {
+            memoryText.value = "";
+            loadMemoryUI();
+            appendLog(
+              `[MEMORY] Saved ${memoryType.value}: "${text}"`,
+              "system",
+            );
+          }
+        });
+
+        memoryToggleBtn.addEventListener("click", () => {
+          const open = memoryPanel.classList.toggle("open");
+          memoryToggleBtn.classList.toggle("active", open);
+          if (open) {
+            pluginsPanel.classList.remove("open");
+            pluginsToggleBtn.classList.remove("active");
+            todosPanel.classList.remove("open");
+            todosToggleBtn.classList.remove("active");
+            skillsPanel.classList.remove("open");
+            skillsToggleBtn.classList.remove("active");
+            loadMemoryUI();
+          }
+        });
+
+        skillsToggleBtn.addEventListener("click", () => {
+          const open = skillsPanel.classList.toggle("open");
+          skillsToggleBtn.classList.toggle("active", open);
+          if (open) {
+            pluginsPanel.classList.remove("open");
+            pluginsToggleBtn.classList.remove("active");
+            todosPanel.classList.remove("open");
+            todosToggleBtn.classList.remove("active");
+            memoryPanel.classList.remove("open");
+            memoryToggleBtn.classList.remove("active");
+            loadSkillsUI();
+          }
+        });
+
+        skillsSearch.addEventListener("input", renderSkillsLibrary);
+        skillsClearBtn.addEventListener("click", () => {
+          selectedSkills.clear();
+          skillsSearch.value = "";
+          updateSkillUI();
+          renderSkillsLibrary();
+        });
+
+        skillsToTodoBtn.addEventListener("click", async () => {
+          if (selectedSkills.size === 0) return;
+          const skills = [...selectedSkills];
+          const title = `Apply ${skills.map((s) => `#${s}`).join(" ")}`;
+          const res = await fetch(`${apiBase}/api/todos`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ title, skills }),
+          });
+          if (res.ok) {
+            appendLog(`[TODO] Saved with skills: ${skills.join(", ")}`, "system");
+            loadTodosUI();
+          }
         });
 
         todosToggleBtn.addEventListener("click", () => {
-          todosPanel.classList.toggle("open");
-          if (todosPanel.classList.contains("open")) loadTodosUI();
+          const open = todosPanel.classList.toggle("open");
+          todosToggleBtn.classList.toggle("active", open);
+          if (open) {
+            pluginsPanel.classList.remove("open");
+            pluginsToggleBtn.classList.remove("active");
+            skillsPanel.classList.remove("open");
+            skillsToggleBtn.classList.remove("active");
+            loadTodosUI();
+          }
         });
 
         async function loadTodosUI() {
@@ -701,12 +1510,20 @@
             if (!res.ok) return;
             const data = await res.json();
             todoList.innerHTML = "";
-            for (const t of data.todos || []) {
+            const todos = data.todos || [];
+            if (todos.length === 0) {
+              const empty = document.createElement("div");
+              empty.className = "drawer-hint";
+              empty.textContent = "No tasks yet.";
+              todoList.appendChild(empty);
+              return;
+            }
+            for (const t of todos) {
               const row = document.createElement("div");
               row.className = `todo-item${t.done ? " done" : ""}`;
 
               const left = document.createElement("label");
-              left.style.cssText = "display:flex;align-items:center;gap:8px;cursor:pointer;flex:1;";
+              left.className = "todo-left";
               const cb = document.createElement("input");
               cb.type = "checkbox";
               cb.checked = Boolean(t.done);
@@ -721,14 +1538,30 @@
               const span = document.createElement("span");
               span.textContent = t.title;
               left.append(cb, span);
+              if (Array.isArray(t.skills) && t.skills.length > 0) {
+                for (const sk of t.skills.slice(0, 3)) {
+                  const tag = document.createElement("span");
+                  tag.className = "pill";
+                  tag.style.padding = "1px 6px";
+                  tag.style.fontSize = "0.65rem";
+                  tag.textContent = `#${sk}`;
+                  left.appendChild(tag);
+                }
+              }
 
               const actions = document.createElement("div");
-              actions.style.cssText = "display:flex;gap:6px;";
+              actions.className = "todo-actions";
               const runBtn = document.createElement("button");
               runBtn.type = "button";
               runBtn.className = "mini-btn";
               runBtn.textContent = "Run";
               runBtn.addEventListener("click", () => {
+                if (Array.isArray(t.skills) && t.skills.length > 0) {
+                  selectedSkills.clear();
+                  for (const sk of t.skills) selectedSkills.add(sk);
+                  updateSkillUI();
+                  renderSkillsLibrary();
+                }
                 input.value = t.title;
                 form.requestSubmit();
               });
@@ -737,9 +1570,10 @@
               delBtn.className = "mini-btn";
               delBtn.textContent = "×";
               delBtn.addEventListener("click", async () => {
-                await fetch(`${apiBase}/api/todos?id=${encodeURIComponent(t.id)}`, {
-                  method: "DELETE",
-                });
+                await fetch(
+                  `${apiBase}/api/todos?id=${encodeURIComponent(t.id)}`,
+                  { method: "DELETE" },
+                );
                 loadTodosUI();
               });
               actions.append(runBtn, delBtn);
@@ -756,7 +1590,10 @@
           const res = await fetch(`${apiBase}/api/todos`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ title }),
+            body: JSON.stringify({
+              title,
+              ...(selectedSkills.size ? { skills: [...selectedSkills] } : {}),
+            }),
           });
           if (res.ok) {
             todoTitle.value = "";
@@ -770,7 +1607,15 @@
             if (!res.ok) return;
             const data = await res.json();
             pluginList.innerHTML = "";
-            for (const p of data.plugins || []) {
+            const plugins = data.plugins || [];
+            if (plugins.length === 0) {
+              const empty = document.createElement("div");
+              empty.className = "drawer-hint";
+              empty.textContent = "No plugins connected.";
+              pluginList.appendChild(empty);
+              return;
+            }
+            for (const p of plugins) {
               const tag = document.createElement("span");
               tag.className = "plugin-tag";
               tag.textContent = `${p.name} `;
@@ -780,9 +1625,7 @@
               rm.addEventListener("click", async () => {
                 await fetch(
                   `${apiBase}/api/plugins?id=${encodeURIComponent(p.id)}`,
-                  {
-                    method: "DELETE",
-                  },
+                  { method: "DELETE" },
                 );
                 loadPluginsUI();
               });
@@ -805,7 +1648,7 @@
           if (res.ok) {
             pluginName.value = "";
             pluginUrl.value = "";
-            appendLog(`[PLUGIN] Connected "${name}" (${url})`, "success");
+            appendLog(`[PLUGIN] Connected "${name}"`, "system");
             loadPluginsUI();
           }
         });
@@ -820,8 +1663,14 @@
               const modelsData = await modelsRes.json();
               const current = modelSelect.value;
               modelSelect.innerHTML =
-                '<option value="">Auto (Local Pipeline)</option>';
+                '<option value="">Auto (Pipeline)</option>';
               for (const m of modelsData.local || []) {
+                const opt = document.createElement("option");
+                opt.value = m.name;
+                opt.textContent = `${m.provider}: ${m.name}`;
+                modelSelect.appendChild(opt);
+              }
+              for (const m of modelsData.cloud || []) {
                 const opt = document.createElement("option");
                 opt.value = m.name;
                 opt.textContent = `${m.provider}: ${m.name}`;
@@ -843,23 +1692,22 @@
 
         doctorBtn.addEventListener("click", async () => {
           doctorBtn.disabled = true;
-          doctorPill.textContent = "Doctor: running…";
+          doctorPill.textContent = "Doctor: checking…";
           try {
             const res = await fetch(`${apiBase}/api/doctor/run`, {
               method: "POST",
             });
-            if (!res.ok) {
-              throw new Error(`HTTP ${res.status}`);
-            }
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const doc = await res.json();
             doctorPill.textContent = `Doctor: ${doc.status}`;
             doctorPill.className = `pill ${doc.status === "healthy" ? "healthy" : "degraded"}`;
             const failed = (doc.checks || [])
               .filter((c) => !c.ok && !c.optional)
               .map((c) => `${c.name} (${c.detail})`);
-            const healed = doc.healed || [];
             const extras = [
-              healed.length ? ` | Healed: ${healed.join(", ")}` : "",
+              (doc.healed || []).length
+                ? ` | Healed: ${doc.healed.join(", ")}`
+                : "",
               failed.length ? ` | Failed: ${failed.join(", ")}` : "",
               (() => {
                 const n8n = (doc.checks || []).find(
@@ -875,15 +1723,15 @@
               })(),
             ].join("");
             appendLog(
-              `[DOCTOR] Status: ${doc.status} | Local models: ${(doc.localModels || []).map((m) => `${m.provider}:${m.name}`).join(", ") || "none"}${extras}`,
-              doc.status === "healthy" ? "success" : "agent",
+              `[DOCTOR] ${doc.status} | Models: ${(doc.localModels || []).map((m) => m.name).join(", ") || "none"}${extras}`,
+              doc.status === "healthy" ? "system" : "agent",
             );
             await syncSystemStatus();
           } catch (err) {
             doctorPill.textContent = "Doctor: offline";
             doctorPill.className = "pill degraded";
             appendLog(
-              `[DOCTOR] Could not run check (${err?.message || "backend unreachable"}).`,
+              `[DOCTOR] Unreachable (${err?.message || "offline"}).`,
               "error",
             );
           } finally {
@@ -893,14 +1741,16 @@
 
         ttsBtn.addEventListener("click", () => {
           voiceOutEnabled = !voiceOutEnabled;
-          ttsBtn.textContent = `Voice Out: ${voiceOutEnabled ? "On" : "Off"}`;
+          ttsBtn.textContent = `Voice: ${voiceOutEnabled ? "On" : "Off"}`;
+          ttsBtn.classList.toggle("active", voiceOutEnabled);
         });
 
         clearBtn.addEventListener("click", () => {
           chatHistory.length = 0;
           terminal.innerHTML =
-            '<div class="log-entry system">Sari Socket Hub is online. 1-to-1 orchestration ready.</div>';
+            '<div class="log-entry system">Sari Hub ready. Ask anything or pick skills above.</div>';
           pipeCmdVal.textContent = "Waiting…";
+          providerBadge.textContent = "Ready";
         });
 
         const SpeechRecognition =
@@ -954,17 +1804,14 @@
           input.disabled = true;
           executeButton.disabled = true;
           socketOrb.classList.add("busy");
-          statusText.textContent = "Orchestrating…";
+          statusText.textContent = "Working…";
           pipeCmdVal.textContent = command;
           setFlowStage("cmd");
-          appendLog(`[CMD] ${command}`, "user");
+          appendLog(command, "user");
 
           try {
             setFlowStage("lead");
-            const thinkingId = appendLog(
-              "1-to-1: Sari (Lead AI) routing subagent helpers…",
-              "thinking",
-            );
+            const thinkingId = appendLog("Routing skills…", "thinking");
 
             setFlowStage("sub");
             const response = await fetch(`${apiBase}/api/chat`, {
@@ -975,7 +1822,8 @@
                 model: modelSelect.value || undefined,
                 skills: selectedSkills.size ? [...selectedSkills] : undefined,
                 deepSearch: selectedSkills.has("DeepSearch"),
-                history: chatHistory.slice(-10),
+                fastMode: fastModeEnabled,
+                history: chatHistory.slice(fastModeEnabled ? -1 : -10),
               }),
             });
 
@@ -987,8 +1835,9 @@
               data = { error: rawText || `HTTP ${response.status}` };
             }
 
-            if (!response.ok)
+            if (!response.ok) {
               throw new Error(data.error || "Backend request failed");
+            }
 
             setFlowStage("model");
             const agents = Array.isArray(data.agents)
@@ -1005,15 +1854,14 @@
             }
             pipeSubVal.textContent = agents.join(", ");
             pipeModelVal.textContent = data.provider || "local";
-            providerBadge.textContent = `${data.provider || "local"} (${data.skillMode || "auto"})`;
+            providerBadge.textContent = data.provider || "local";
 
             const el = document.getElementById(thinkingId);
-            if (el)
-              el.textContent = `Subagents [${data.skillMode || "auto"}]: ${agents.join(", ")}`;
+            if (el) el.textContent = `Skills: ${agents.join(", ")}`;
 
             if (Array.isArray(data.webContext) && data.webContext.length > 0) {
               appendLog(
-                `[WEB DEEPSEARCH] ${data.webContext.map((w) => `${w.title} (${w.source})`).join(" | ")}`,
+                `[WEB] ${data.webContext.map((w) => w.title).join(" | ")}`,
                 "web",
               );
             }
@@ -1023,8 +1871,9 @@
               { role: "user", text: command },
               { role: "assistant", text: data.reply },
             );
-            if (chatHistory.length > 20)
+            if (chatHistory.length > 20) {
               chatHistory.splice(0, chatHistory.length - 20);
+            }
 
             if (voiceOutEnabled && "speechSynthesis" in window) {
               window.speechSynthesis.cancel();
@@ -1038,7 +1887,7 @@
               doctorPill.textContent = "Doctor: offline";
               doctorPill.className = "pill degraded";
               appendLog(
-                `[ERROR] Could not reach backend (${apiBase || window.location.origin}). Check that node server.mjs is running and retry.`,
+                `Backend unreachable (${apiBase || window.location.origin}). Check node server.mjs.`,
                 "error",
               );
             } else {
@@ -1069,6 +1918,8 @@
         }
 
         syncSystemStatus();
+        loadSkillsUI();
+        loadMemoryUI();
       });
     </script>
   </body>

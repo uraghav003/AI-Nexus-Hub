@@ -46,7 +46,18 @@ const TOOLS = [
         },
         model: {
           type: "string",
-          description: "Optional preferred local model name (e.g. gemma3:4b).",
+          description:
+            "Optional preferred model name (e.g. gemma3:4b or gemini-helium).",
+        },
+        previousInteractionId: {
+          type: "string",
+          description:
+            "Optional Gemini Interactions API id for stateful multi-turn context.",
+        },
+        googleSearch: {
+          type: "boolean",
+          description:
+            "Optional toggle to enable Gemini Google Search grounding.",
         },
         history: {
           type: "array",
@@ -156,6 +167,12 @@ async function handleRequest(req) {
           body: JSON.stringify({
             command: String(args.command || ""),
             ...(typeof args.model === "string" ? { model: args.model } : {}),
+            ...(typeof args.previousInteractionId === "string"
+              ? { previousInteractionId: args.previousInteractionId }
+              : {}),
+            ...(typeof args.googleSearch === "boolean"
+              ? { googleSearch: args.googleSearch }
+              : {}),
             ...(Array.isArray(args.history) ? { history: args.history } : {}),
           }),
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
