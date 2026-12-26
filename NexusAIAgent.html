@@ -683,6 +683,21 @@
           height: calc(100vh - 380px);
         }
       }
+
+      /* Polish 2026-12-27: ChatGPT-jaisa saaf chat, lightweight.
+         Sirf layout/CSS — saare IDs, JS aur /api/* calls same hain. */
+      .shell{max-width:820px;padding:10px 16px 14px;gap:8px}
+      .pipeline-card{order:5;opacity:.75}
+      .pipe-step{padding:6px 10px;border-radius:8px}
+      .terminal-card{order:1;flex:1;display:flex;flex-direction:column}
+      .terminal-container{flex:1;min-height:46vh}
+      .control-panel{order:2}
+      .plugins-panel{order:3}
+      .command-box{order:4;position:sticky;bottom:10px;border-radius:24px;padding:8px 10px 8px 18px;background:rgba(20,22,32,.96);border:1px solid var(--border-hover);box-shadow:0 8px 30px rgba(0,0,0,.45)}
+      .input-wrapper input{font-size:1rem;padding:10px 2px}
+      .execute-btn{border-radius:999px;padding:10px 20px}
+      .socket-controls .mini-btn{border-radius:999px}
+      @media(max-width:680px){.pipeline-card{display:none}.terminal-container{min-height:52vh}}
     </style>
   </head>
   <body>
