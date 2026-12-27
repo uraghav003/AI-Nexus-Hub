@@ -28,6 +28,8 @@ const HTML_PATH = path.join(__dirname, "NexusAIAgent.html");
 const ENV_PATH = path.join(__dirname, ".env");
 const PLUGINS_PATH = path.join(__dirname, "plugins.json");
 const TODOS_PATH = path.join(__dirname, "todos.json");
+const SIGNUP_PATH = path.join(__dirname, "public", "signup.html");
+const SIGNUP_WEBHOOK_URL = (process.env.SIGNUP_WEBHOOK_URL || "").trim();
 
 if (fs.existsSync(ENV_PATH)) {
   for (const line of fs.readFileSync(ENV_PATH, "utf8").split(/\r?\n/)) {
@@ -442,8 +444,10 @@ async function callOpenAI(prompt, agents, history = []) {
 }
 
 function corsHeaders(req) {
-  const origin = req.headers.origin;
-  const allowedOrigin = process.env.CORS_ORIGIN || origin || "*";
+  const origin = req.headers.origin || "";
+  const configured = (process.env.CORS_ORIGIN || "").split(",").map((v) => v.trim()).filter(Boolean);
+  const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  const allowedOrigin = configured.includes(origin) || isLocal ? origin : configured[0] || "null";
   return {
     "Access-Control-Allow-Origin": allowedOrigin,
     "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
@@ -769,6 +773,48 @@ export function createAppServer() {
       }
     }
 
+    if (
+      req.method === "GET" &&
+      (pathname === "/signup" || pathname === "/signup.html")
+    ) {
+      try {
+        const html = fs.readFileSync(SIGNUP_PATH, "utf8");
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        return res.end(html);
+      } catch {
+        res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+        return res.end("Failed to load signup page");
+      }
+    }
+
+    if (req.method === "POST" && pathname === "/api/signup") {
+      let parsed;
+      try { parsed = await readJsonBody(req); }
+      catch (err) { return sendJson(req, res, err.statusCode || 400, { error: err.message }); }
+      const clean = (v, n) => typeof v === "string" ? v.trim().slice(0, n) : "";
+      const data = {
+        name: clean(parsed.name, 120), email: clean(parsed.email, 254),
+        mobile: clean(parsed.mobile, 20), workspace: clean(parsed.workspace, 160),
+        role: clean(parsed.role, 40), use_case: clean(parsed.use_case, 40),
+        consent: parsed.consent === true || parsed.consent === "on",
+      };
+      if (!data.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email) ||
+          !/^[+0-9][0-9\s-]{7,18}$/.test(data.mobile) || !data.workspace || !data.consent) {
+        return sendJson(req, res, 400, { error: "Valid name, email, mobile, workspace and consent are required." });
+      }
+      if (!SIGNUP_WEBHOOK_URL || !/^https?:\/\//i.test(SIGNUP_WEBHOOK_URL)) {
+        return sendJson(req, res, 503, { error: "Sign-up is not configured yet." });
+      }
+      try {
+        const r = await fetch(SIGNUP_WEBHOOK_URL, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ event: "signup.request", ...data, timestamp: new Date().toISOString() }),
+          signal: AbortSignal.timeout(10000),
+        });
+        return sendJson(req, res, r.ok ? 202 : 502, { ok: r.ok });
+      } catch { return sendJson(req, res, 502, { ok: false, error: "Sign-up service unavailable." }); }
+    }
+
     if (req.method === "GET" && pathname === "/api/health") {
       const doctor = getDoctorReport();
       return sendJson(req, res, 200, {
@@ -844,13 +890,14 @@ export function createAppServer() {
         if (!skill) {
           return sendJson(req, res, 404, { error: `Skill "${name}" not found` });
         }
-        return sendJson(req, res, 200, { skill });
+        const { path: _path, ...publicSkill } = skill;
+        return sendJson(req, res, 200, { skill: publicSkill });
       }
       const skills = listSkills({ force: refresh });
       return sendJson(req, res, 200, {
         count: skills.length,
         refreshed: refresh,
-        skills,
+        skills: skills.map(({ path: _path, ...rest }) => rest),
       });
     }
 
@@ -885,9 +932,12 @@ export function createAppServer() {
         typeof parsed.webhookPath === "string"
           ? parsed.webhookPath.trim().replace(/^\/+/, "")
           : "";
+      if (webhookPath && /(^|\/)\.\.(\/|$)|[?#\\]/.test(webhookPath)) {
+        return sendJson(req, res, 400, { error: "Invalid 'webhookPath'." });
+      }
       const targetUrl =
         webhookPath
-          ? `${N8N_BASE}/webhook/${webhookPath}`
+          ? `${N8N_BASE}/webhook/${webhookPath.split("/").map(encodeURIComponent).join("/")}`
           : N8N_WEBHOOK_URL;
       if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
         return sendJson(req, res, 400, {
@@ -1295,7 +1345,7 @@ export function createAppServer() {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              ...(expectedSecret ? { "x-webhook-secret": expectedSecret } : {}),
+              ...(expectedSecret && !parsed.callbackUrl ? { "x-webhook-secret": expectedSecret } : {}),
             },
             body: JSON.stringify(payload),
             signal: AbortSignal.timeout(10000),

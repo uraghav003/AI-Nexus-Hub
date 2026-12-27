@@ -77,9 +77,18 @@ export function listSkills({ force = false } = {}) {
     } catch {
       continue;
     }
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const skillFile = path.join(dir, entry.name, "SKILL.md");
+    const queue = entries.filter((e) => e.isDirectory()).map((e) => ({ name: e.name, dir: path.join(dir, e.name), depth: 0 }));
+    while (queue.length) {
+      const entry = queue.shift();
+      if (entry.depth < 3) {
+        try {
+          for (const child of fs.readdirSync(entry.dir, { withFileTypes: true })) {
+            if (child.isDirectory() && child.name !== "references")
+              queue.push({ name: child.name, dir: path.join(entry.dir, child.name), depth: entry.depth + 1 });
+          }
+        } catch { /* skip */ }
+      }
+      const skillFile = path.join(entry.dir, "SKILL.md");
       if (!fs.existsSync(skillFile)) continue;
       try {
         const raw = fs.readFileSync(skillFile, "utf8");

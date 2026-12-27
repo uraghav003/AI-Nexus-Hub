@@ -10,7 +10,7 @@ small{color:#9fb0d0}</style></head><body><main>
 <form id="f">
 <label>Full name<input name="name" required autocomplete="name"></label>
 <label>Work email<input name="email" type="email" required autocomplete="email"></label>
-<label>Mobile (OTP verify hoga)<input name="mobile" required autocomplete="tel"></label>
+<label>Mobile (OTP verify hoga)<input name="mobile" required autocomplete="tel" inputmode="tel" pattern="[+0-9][0-9 \-]{7,18}"></label>
 <label>Workspace / company<input name="workspace" required></label>
 <label>Role<select name="role"><option>Owner</option><option>Admin</option><option>Member</option></select></label>
 <label>Use case<select name="use_case"><option>App</option><option>Dashboard</option><option>Website</option><option>Design</option><option>Automation</option></select></label>
@@ -19,12 +19,12 @@ small{color:#9fb0d0}</style></head><body><main>
 <p><small>Aapki personal details dusre users ko kabhi nahi dikhengi.</small></p>
 <p id="msg" role="status"></p></form>
 <script>
-// Set window.SIGNUP_WEBHOOK_URL at deploy time (gate/automation endpoint).
 document.getElementById('f').addEventListener('submit',async e=>{
- e.preventDefault();const m=document.getElementById('msg');
- if(!window.SIGNUP_WEBHOOK_URL){m.textContent='Sign-up abhi configure nahi hai — admin se sampark karein.';return;}
- const data=Object.fromEntries(new FormData(e.target));
- try{const r=await fetch(window.SIGNUP_WEBHOOK_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
- m.textContent=r.ok?'Dhanyavaad! OTP/verification jald aayega.':'Kuch gadbad hui, dobara try karein.';}
- catch{m.textContent='Network error, dobara try karein.';}});
+ e.preventDefault();const m=document.getElementById('msg');const btn=e.target.querySelector('button');
+ const data=Object.fromEntries(new FormData(e.target));data.consent=!!data.consent;
+ btn.disabled=true;m.textContent='Bhej rahe hain...';
+ try{const r=await fetch('/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ m.textContent=r.ok?'Dhanyavaad! OTP/verification jald aayega.':(r.status===503?'Sign-up abhi configure nahi hai — admin se sampark karein.':'Details check karke dobara try karein.');}
+ catch{m.textContent='Network error, dobara try karein.';}
+ finally{btn.disabled=false;}});
 </script></main></body></html>
