@@ -23,8 +23,29 @@ Date: 2026-12-27 | Layer: V3 SARI (Hub) | Gate: GENIE :7100 | Local: Ollama :114
 | D5 | Memory Driver | NotebookLM + Embedding (ADD) | Purani baat, file, source dhoondhna | Yaad chahiye tab |
 | D6 | Pilot Driver | llama3.2:3b-64k | Lamba plan, deep context yaad rakhna | Bada task chale tab |
 
+## D7 CLOUD GPU DRIVER (Colab, ADD — Malik approved 2026-12-27)
+| Item | Final |
+|---|---|
+| Driver | D7 Colab Cloud GPU Driver |
+| Kaam | Bada model, heavy inference/training, lambi file process — laptop load free |
+| Jagta Kab Hai | Sirf heavy kaam par, Hub bole tab; roz ka kaam local driver par |
+| Gate | GENIE :7100 approval pehle; kya data jayega Malik approve karega |
+| Login | Google login Malik khud karega, password/code chat mein nahi, token repo mein kabhi nahi |
+| Data Rule | Client/P1 BULBHUL data kabhi Colab nahi, sirf Malik approved data |
+| Risk | Session time par band ho sakta hai — kaam chhote hisso mein, result turant wapas |
+| Existing Use | Existing repo/files/folder hi use honge, naya system nahi |
+
+## SANDBOX TEST TAIYARI (existing sandbox)
+- Sandbox: GENIE_WORKSPACE/sandbox (inbox/tests/approved), rules file wahi.
+- Step 1: inbox mein chhota GPU test task rakho (koi client data nahi).
+- Step 2: Malik Google login kare, phir tests mein ek chhota GPU task chalao.
+- Step 3: Result approved mein rakho, GENIE gate log + Doctor healthy check.
+- Step 4: Sari Hub front-end par heavy task ka jawab dikhe tabhi delivered.
+- Koi install/login is PR mein nahi hai, sirf chart update hai.
+
 ## FLOW
 User Voice/Text -> D4 Sunega -> D1 Command Banayega -> GENIE Gate Check -> HUB Plan + Driver Chunega -> Driver Kaam Karega -> GENIE Result Check -> HUB Final Jawab -> D4 Bolega
+Heavy kaam ho to: HUB -> GENIE approval -> D7 Colab -> result wapas -> GENIE check -> HUB final jawab.
 
 ## NOTEBOOK MAPPING (NotebookLM)
 | Notebook | Kaam | Source |
@@ -33,12 +54,13 @@ User Voice/Text -> D4 Sunega -> D1 Command Banayega -> GENIE Gate Check -> HUB P
 | Agentic AI Tracker | Cloud design, MCP, ADK seekhna | Learning & Progress Tracker |
 | DC MASTER BRAIN | P1 BULBHUL loan kaam, alag | notebooklm-dossier.md + Daily Summary |
 
-## PENDING 2 KAAM
+## PENDING KAAM
 1. D4 Voice (Whisper + Kokoro) add karna hai
 2. D5 Memory (Embedding) add karna hai
-Baaki 4 driver pehle se ready hai, naya bada model download nahi karna.
+3. D7 Colab sandbox test (Malik login ke baad)
+Baaki driver pehle se ready hai, naya bada model download nahi karna.
 
 ## SAFETY LOCK
 - Khatarnak command (delete, paisa, bahar bhejna) = GENIE pehle user se approval lega
 - Driver khud se kuch nahi karega, Hub ke order bina nahi
-- P1 ka data Hub notebook me nahi jayega
+- P1 ka data Hub notebook / Colab me nahi jayega
