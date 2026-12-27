@@ -19,3 +19,8 @@ description: Designer segment router for Divyanshi Capital — poster, social cr
 - Font/stock/model licence commercial-clean, licence log mein entry
 - Disclaimer crop-safe zone mein, small size par bhi legible
 - Detail: ../references/compliance-india-finance.md
+
+## Separation + GENIE Gate (mandatory)
+- Separation: har segment apna kaam kare — designer segment sirf design, P1/BULBHUL data isme kabhi nahi, client/P1 data bahar nahi. Segment-to-segment seedhi baat nahi, sab router/Hub ke through.
+- GENIE gate: internet/cloud kaam sirf GENIE 7100 gate se — approval, safety, routing wahi se. Local skills/models offline rahenge, seedha internet nahi.
+- Publish/merge/paisa/client data bahar = Malik approval pehle.
