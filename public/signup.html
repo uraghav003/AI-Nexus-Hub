@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign up — AI Nexus Hub</title>
+<style>body{font-family:system-ui;margin:0;background:#0b1220;color:#e8eefc}
+main{max-width:440px;margin:40px auto;padding:24px;background:#121c33;border-radius:16px}
+label{display:block;margin:14px 0 6px;font-size:14px}input,select{width:100%;padding:11px;border-radius:10px;border:1px solid #2a3a5f;background:#0b1220;color:#fff;box-sizing:border-box}
+button{width:100%;margin-top:20px;padding:13px;border:0;border-radius:10px;background:#2f6bff;color:#fff;font-weight:600}
+small{color:#9fb0d0}</style></head><body><main>
+<h1>Hello, welcome</h1><p><small>Main aapka Hub representative hun. Account banaiye, phir bataiye kya banana hai.</small></p>
+<form id="f">
+<label>Full name<input name="name" required autocomplete="name"></label>
+<label>Work email<input name="email" type="email" required autocomplete="email"></label>
+<label>Mobile (OTP verify hoga)<input name="mobile" required autocomplete="tel"></label>
+<label>Workspace / company<input name="workspace" required></label>
+<label>Role<select name="role"><option>Owner</option><option>Admin</option><option>Member</option></select></label>
+<label>Use case<select name="use_case"><option>App</option><option>Dashboard</option><option>Website</option><option>Design</option><option>Automation</option></select></label>
+<label><input type="checkbox" name="consent" required style="width:auto"> Terms aur Privacy se agree karta/karti hun</label>
+<button>Create account</button>
+<p><small>Aapki personal details dusre users ko kabhi nahi dikhengi.</small></p>
+<p id="msg" role="status"></p></form>
+<script>
+// Set window.SIGNUP_WEBHOOK_URL at deploy time (gate/automation endpoint).
+document.getElementById('f').addEventListener('submit',async e=>{
+ e.preventDefault();const m=document.getElementById('msg');
+ if(!window.SIGNUP_WEBHOOK_URL){m.textContent='Sign-up abhi configure nahi hai — admin se sampark karein.';return;}
+ const data=Object.fromEntries(new FormData(e.target));
+ try{const r=await fetch(window.SIGNUP_WEBHOOK_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ m.textContent=r.ok?'Dhanyavaad! OTP/verification jald aayega.':'Kuch gadbad hui, dobara try karein.';}
+ catch{m.textContent='Network error, dobara try karein.';}});
+</script></main></body></html>
