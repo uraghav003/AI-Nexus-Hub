@@ -175,3 +175,28 @@ test("MCP server handles initialize, ping, tools/list, and parse errors", async 
   assert.equal(lines[2].result.tools.length, 4);
   assert.equal(lines[3].error.code, -32700);
 });
+
+test("signup page served, signup API validates, skills hide paths", async () => {
+  const server = createAppServer();
+  await new Promise((resolve) => server.listen(0, resolve));
+  const base = `http://localhost:${server.address().port}`;
+  try {
+    const page = await fetch(`${base}/signup`);
+    assert.equal(page.status, 200);
+    assert.ok((await page.text()).includes("/api/signup"));
+    const bad = await fetch(`${base}/api/signup`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "A", email: "bad", mobile: "1", workspace: "W" }),
+    });
+    assert.equal(bad.status, 400);
+    const skills = await (await fetch(`${base}/api/skills`)).json();
+    assert.ok(skills.count >= 3);
+    assert.ok(skills.skills.every((s) => !("path" in s)));
+    assert.ok(skills.skills.some((s) => s.id === "graphic-design"));
+    const trav = await fetch(`${base}/api/n8n/trigger`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ webhookPath: "../api/workflows" }),
+    });
+    assert.equal(trav.status, 400);
+  } finally { await new Promise((r) => server.close(r)); }
+});
