@@ -511,12 +511,44 @@ function isAllowedOrigin(req) {
   }
 }
 
+const TOKEN_COOKIE = "nexus_token";
+
+function readCookie(req, name) {
+  for (const part of String(req.headers.cookie || "").split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.slice(0, i).trim() === name) {
+      return decodeURIComponent(part.slice(i + 1).trim());
+    }
+  }
+  return "";
+}
+
+// Remote (tunnel) API access: REMOTE_API_TOKEN via x-api-token header,
+// ?token= query, or the cookie set when the page is opened with ?token=.
+function hasRemoteToken(req) {
+  const expected = process.env.REMOTE_API_TOKEN;
+  if (!expected) return false;
+  let queryToken = "";
+  try {
+    queryToken =
+      new URL(req.url || "/", "http://localhost").searchParams.get("token") || "";
+  } catch {}
+  return [req.headers["x-api-token"], queryToken, readCookie(req, TOKEN_COOKIE)]
+    .some((t) => t && secretsMatch(t, expected));
+}
+
 // Returns null when the API request may proceed, else { status, error }.
 function checkApiAccess(req, pathname) {
   if (!isAllowedOrigin(req)) {
     return { status: 403, error: "Cross-site request blocked." };
   }
-  if (pathname === "/api/signup" || isLocalRequest(req)) return null;
+  if (
+    pathname === "/api/signup" ||
+    isLocalRequest(req) ||
+    hasRemoteToken(req)
+  ) {
+    return null;
+  }
   if (
     pathname === "/api/webhook" &&
     secretsMatch(req.headers["x-webhook-secret"], process.env.WEBHOOK_SECRET)
@@ -1026,7 +1058,13 @@ export function createAppServer() {
     ) {
       try {
         const html = fs.readFileSync(HTML_PATH, "utf8");
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        const headers = { "Content-Type": "text/html; charset=utf-8" };
+        if (!isLocalRequest(req) && hasRemoteToken(req)) {
+          headers["Set-Cookie"] =
+            `${TOKEN_COOKIE}=${encodeURIComponent(process.env.REMOTE_API_TOKEN)}; ` +
+            "Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000";
+        }
+        res.writeHead(200, headers);
         return res.end(html);
       } catch {
         res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
