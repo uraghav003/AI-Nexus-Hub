@@ -1887,6 +1887,12 @@
               );
             }
 
+            if (data.provider !== "local-fallback" && data.warnings?.length) {
+              appendLog(
+                `${data.warnings.join(". ")}. Answered by ${data.provider}.`,
+                "thinking",
+              );
+            }
             appendLog(data.reply, "success");
             loadMemoryUI();
             chatHistory.push(

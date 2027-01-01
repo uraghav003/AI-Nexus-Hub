@@ -432,3 +432,72 @@ test("token limit follows Fast Mode and OpenAI fallback receives memory and skil
     await new Promise((resolve) => model.close(resolve));
   }
 });
+
+test("a failed Gemini call falls back to the local model and gives the real reason", async () => {
+  let localUp = true;
+  const local = http.createServer((req, res) => {
+    req.resume().on("end", () => {
+      if (!localUp) return res.writeHead(500).end();
+      res.setHeader("Content-Type", "application/json");
+      res.end(
+        JSON.stringify(
+          req.url.includes("models")
+            ? { data: [{ id: "tiny" }] }
+            : { choices: [{ message: { content: "local answer" } }] },
+        ),
+      );
+    });
+  });
+  const gemini = http.createServer((req, res) => {
+    req.resume().on("end", () => {
+      res.writeHead(400).end('{"error":{"message":"API key not valid: SECRET-KEY"}}');
+    });
+  });
+  for (const s of [local, gemini]) await new Promise((r) => s.listen(0, "127.0.0.1", r));
+  const env = {
+    ...process.env,
+    PORT: "0",
+    LLAMACPP_HOST: `http://127.0.0.1:${local.address().port}`,
+    LMSTUDIO_HOST: "http://127.0.0.1:1",
+    GEMINI_API_BASE: `http://127.0.0.1:${gemini.address().port}`,
+    GEMINI_API_KEY: "SECRET-KEY",
+    OPENAI_API_KEY: "",
+  };
+  const child = spawn(process.execPath, ["server.mjs"], {
+    cwd: path.join(import.meta.dirname, ".."),
+    env,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  let port;
+  const chat = async () => {
+    const res = await rawRequest(port, {
+      path: "/api/chat",
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command: "hi", model: "gemini-helium" }),
+    });
+    assert.doesNotMatch(res.text, /SECRET-KEY/);
+    return JSON.parse(res.text);
+  };
+  try {
+    port = await new Promise((resolve, reject) => {
+      child.on("exit", () => reject(new Error("server exited")));
+      child.stdout.on("data", (c) => {
+        const m = String(c).match(/localhost:(\d+)/);
+        if (m) resolve(Number(m[1]));
+      });
+    });
+    const answered = await chat();
+    assert.equal(answered.reply, "local answer");
+    assert.match(answered.provider, /^llamacpp:/);
+    assert.deepEqual(answered.warnings, ["Gemini rejected the API key (400)"]);
+    localUp = false;
+    const failed = await chat();
+    assert.equal(failed.provider, "local-fallback");
+    assert.match(failed.reply, /^No AI model answered\. Gemini rejected the API key/);
+  } finally {
+    child.kill();
+    local.close();
+    gemini.close();
+  }
+});
