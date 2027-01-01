@@ -243,7 +243,12 @@ export async function callOpenAICompat(
         const res = await fetch(`${baseUrl}/v1/chat/completions`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature: 0.3 }),
+          body: JSON.stringify({
+            model,
+            messages,
+            max_tokens: maxTokens,
+            temperature: 0.3,
+          }),
           signal: AbortSignal.timeout(
             maxTokens > FAST_MAX_TOKENS ? FULL_TIMEOUT_MS : FETCH_TIMEOUT_MS,
           ),
@@ -251,7 +256,11 @@ export async function callOpenAICompat(
         if (!res.ok) continue;
         const data = await res.json();
         const text = data?.choices?.[0]?.message?.content;
-        if (text) return { reply: text, provider: `${providerName}:${path.basename(model)}` };
+        if (text)
+          return {
+            reply: text,
+            provider: `${providerName}:${path.basename(model)}`,
+          };
       } catch {
         // Try next local model
       }
@@ -406,7 +415,9 @@ export async function callGemini(
 
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`Gemini Interactions API error (${res.status}): ${errText}`);
+    throw new Error(
+      `Gemini Interactions API error (${res.status}): ${errText}`,
+    );
   }
 
   const data = await res.json();
@@ -505,7 +516,9 @@ function isAllowedOrigin(req) {
   if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
   if (configuredOrigins().includes(origin)) return true;
   try {
-    return new URL(origin).host === String(req.headers.host || "").toLowerCase();
+    return (
+      new URL(origin).host === String(req.headers.host || "").toLowerCase()
+    );
   } catch {
     return false;
   }
@@ -531,10 +544,14 @@ function hasRemoteToken(req) {
   let queryToken = "";
   try {
     queryToken =
-      new URL(req.url || "/", "http://localhost").searchParams.get("token") || "";
+      new URL(req.url || "/", "http://localhost").searchParams.get("token") ||
+      "";
   } catch {}
-  return [req.headers["x-api-token"], queryToken, readCookie(req, TOKEN_COOKIE)]
-    .some((t) => t && secretsMatch(t, expected));
+  return [
+    req.headers["x-api-token"],
+    queryToken,
+    readCookie(req, TOKEN_COOKIE),
+  ].some((t) => t && secretsMatch(t, expected));
 }
 
 // Returns null when the API request may proceed, else { status, error }.
@@ -555,7 +572,10 @@ function checkApiAccess(req, pathname) {
   ) {
     return null;
   }
-  return { status: 403, error: "This app only works on the computer it runs on." };
+  return {
+    status: 403,
+    error: "This app only works on the computer it runs on.",
+  };
 }
 
 // Separate lists: a shared one matches every IPv4 address against ::ffff:0:0/96.
@@ -986,7 +1006,9 @@ export function handleSystemCommand(raw, activeSkills = ["Planner"]) {
     };
   }
 
-  const ruleCmd = String(raw || "").trim().match(/^#rule\s+(.+)$/i);
+  const ruleCmd = String(raw || "")
+    .trim()
+    .match(/^#rule\s+(.+)$/i);
   if (ruleCmd) {
     const res = addRule(ruleCmd[1], "command");
     return {
@@ -998,7 +1020,9 @@ export function handleSystemCommand(raw, activeSkills = ["Planner"]) {
     };
   }
 
-  const remCmd = String(raw || "").trim().match(/^#remember\s+(.+)$/i);
+  const remCmd = String(raw || "")
+    .trim()
+    .match(/^#remember\s+(.+)$/i);
   if (remCmd) {
     const res = addDailyLearning(remCmd[1]);
     return {
@@ -1088,30 +1112,59 @@ export function createAppServer() {
 
     if (req.method === "POST" && pathname === "/api/signup") {
       let parsed;
-      try { parsed = await readJsonBody(req); }
-      catch (err) { return sendJson(req, res, err.statusCode || 400, { error: err.message }); }
-      const clean = (v, n) => typeof v === "string" ? v.trim().slice(0, n) : "";
+      try {
+        parsed = await readJsonBody(req);
+      } catch (err) {
+        return sendJson(req, res, err.statusCode || 400, {
+          error: err.message,
+        });
+      }
+      const clean = (v, n) =>
+        typeof v === "string" ? v.trim().slice(0, n) : "";
       const data = {
-        name: clean(parsed.name, 120), email: clean(parsed.email, 254),
-        mobile: clean(parsed.mobile, 20), workspace: clean(parsed.workspace, 160),
-        role: clean(parsed.role, 40), use_case: clean(parsed.use_case, 40),
+        name: clean(parsed.name, 120),
+        email: clean(parsed.email, 254),
+        mobile: clean(parsed.mobile, 20),
+        workspace: clean(parsed.workspace, 160),
+        role: clean(parsed.role, 40),
+        use_case: clean(parsed.use_case, 40),
         consent: parsed.consent === true || parsed.consent === "on",
       };
-      if (!data.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email) ||
-          !/^[+0-9][0-9\s-]{7,18}$/.test(data.mobile) || !data.workspace || !data.consent) {
-        return sendJson(req, res, 400, { error: "Valid name, email, mobile, workspace and consent are required." });
+      if (
+        !data.name ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email) ||
+        !/^[+0-9][0-9\s-]{7,18}$/.test(data.mobile) ||
+        !data.workspace ||
+        !data.consent
+      ) {
+        return sendJson(req, res, 400, {
+          error:
+            "Valid name, email, mobile, workspace and consent are required.",
+        });
       }
       if (!SIGNUP_WEBHOOK_URL || !/^https?:\/\//i.test(SIGNUP_WEBHOOK_URL)) {
-        return sendJson(req, res, 503, { error: "Sign-up is not configured yet." });
+        return sendJson(req, res, 503, {
+          error: "Sign-up is not configured yet.",
+        });
       }
       try {
         const r = await fetch(SIGNUP_WEBHOOK_URL, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ event: "signup.request", ...data, timestamp: new Date().toISOString() }),
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            event: "signup.request",
+            ...data,
+            timestamp: new Date().toISOString(),
+          }),
           signal: AbortSignal.timeout(10000),
         });
         return sendJson(req, res, r.ok ? 202 : 502, { ok: r.ok });
-      } catch { return sendJson(req, res, 502, { ok: false, error: "Sign-up service unavailable." }); }
+      } catch {
+        return sendJson(req, res, 502, {
+          ok: false,
+          error: "Sign-up service unavailable.",
+        });
+      }
     }
 
     if (req.method === "GET" && pathname === "/api/health") {
@@ -1153,9 +1206,7 @@ export function createAppServer() {
       }
       const type = parsed.type === "learning" ? "learning" : "rule";
       const result =
-        type === "learning"
-          ? addDailyLearning(text)
-          : addRule(text, "ui");
+        type === "learning" ? addDailyLearning(text) : addRule(text, "ui");
       return sendJson(req, res, result?.created ? 201 : 200, {
         ok: true,
         type,
@@ -1187,7 +1238,9 @@ export function createAppServer() {
       if (name) {
         const skill = getSkillContent(name);
         if (!skill) {
-          return sendJson(req, res, 404, { error: `Skill "${name}" not found` });
+          return sendJson(req, res, 404, {
+            error: `Skill "${name}" not found`,
+          });
         }
         const { path: _path, ...publicSkill } = skill;
         return sendJson(req, res, 200, { skill: publicSkill });
@@ -1234,10 +1287,9 @@ export function createAppServer() {
       if (webhookPath && /(^|\/)\.\.(\/|$)|[?#\\]/.test(webhookPath)) {
         return sendJson(req, res, 400, { error: "Invalid 'webhookPath'." });
       }
-      const targetUrl =
-        webhookPath
-          ? `${N8N_BASE}/webhook/${webhookPath.split("/").map(encodeURIComponent).join("/")}`
-          : N8N_WEBHOOK_URL;
+      const targetUrl = webhookPath
+        ? `${N8N_BASE}/webhook/${webhookPath.split("/").map(encodeURIComponent).join("/")}`
+        : N8N_WEBHOOK_URL;
       if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
         return sendJson(req, res, 400, {
           error:
@@ -1279,7 +1331,8 @@ export function createAppServer() {
     }
 
     if (req.method === "GET" && pathname === "/api/models") {
-      const llamacppModels = await getAvailableOpenAICompatModels(LLAMACPP_BASE);
+      const llamacppModels =
+        await getAvailableOpenAICompatModels(LLAMACPP_BASE);
       const doctorModels = getDoctorReport().localModels || [];
       const extraLocal = doctorModels.filter(
         (m) => m.provider === "lmstudio" && m.name,
@@ -1516,30 +1569,25 @@ export function createAppServer() {
         ]
           .filter(Boolean)
           .join("\n");
-        const {
-          reply,
-          provider,
-          warnings,
-          interactionId,
-          citations,
-        } = await runAiPipeline({
-          command: effectiveCommand,
-          agents,
-          history: safeHistory,
-          preferredModel:
-            typeof preferredModel === "string" ? preferredModel : "",
-          overrideKey,
-          skillContext,
-          maxTokens: fastMode ? FAST_MAX_TOKENS : FULL_MAX_TOKENS,
-          previousInteractionId:
-            typeof parsed.previousInteractionId === "string"
-              ? parsed.previousInteractionId.trim()
-              : "",
-          googleSearch:
-            parsed.googleSearch !== undefined
-              ? Boolean(parsed.googleSearch)
-              : useDeepSearch,
-        });
+        const { reply, provider, warnings, interactionId, citations } =
+          await runAiPipeline({
+            command: effectiveCommand,
+            agents,
+            history: safeHistory,
+            preferredModel:
+              typeof preferredModel === "string" ? preferredModel : "",
+            overrideKey,
+            skillContext,
+            maxTokens: fastMode ? FAST_MAX_TOKENS : FULL_MAX_TOKENS,
+            previousInteractionId:
+              typeof parsed.previousInteractionId === "string"
+                ? parsed.previousInteractionId.trim()
+                : "",
+            googleSearch:
+              parsed.googleSearch !== undefined
+                ? Boolean(parsed.googleSearch)
+                : useDeepSearch,
+          });
 
         const n8nPayload = {
           event: "nexus.chat",
@@ -1685,7 +1733,10 @@ export function createAppServer() {
 
   return http.createServer((req, res) => {
     handler(req, res).catch((err) => {
-      console.error("Request failed:", err instanceof Error ? err.message : err);
+      console.error(
+        "Request failed:",
+        err instanceof Error ? err.message : err,
+      );
       if (res.headersSent) return res.destroy();
       sendJson(req, res, 500, { error: "Server error" });
     });
@@ -1701,6 +1752,8 @@ if (
   server.listen(PORT, HOST, () => {
     const addr = server.address();
     const actualPort = typeof addr === "object" && addr ? addr.port : PORT;
-    console.log(`AI-NEXUS-HUB backend running at http://localhost:${actualPort}`);
+    console.log(
+      `AI-NEXUS-HUB backend running at http://localhost:${actualPort}`,
+    );
   });
 }

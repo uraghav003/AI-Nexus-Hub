@@ -1,9 +1,11 @@
-import readline from "node:readline";
-
 const API_BASE = process.env.NEXUS_API_BASE || "http://127.0.0.1:5000";
 const FETCH_TIMEOUT_MS = 15000;
 // Chat may wait on web search plus several model attempts.
 const CHAT_TIMEOUT_MS = 180000;
+// Size limits keep one oversized message or response from exhausting memory or the client context.
+const MAX_MESSAGE_BYTES = 1024 * 1024;
+const MAX_UPSTREAM_BYTES = 5 * 1024 * 1024;
+const MAX_RESULT_CHARS = 200000;
 
 const TOOLS = [
   {
@@ -38,7 +40,8 @@ const TOOLS = [
   },
   {
     name: "nexus_chat",
-    description: "Send a command or prompt to the AI-NEXUS-HUB AI assistant backend.",
+    description:
+      "Send a command or prompt to the AI-NEXUS-HUB AI assistant backend.",
     inputSchema: {
       type: "object",
       properties: {
@@ -84,6 +87,42 @@ function send(msg) {
   process.stdout.write(JSON.stringify(msg) + "\n");
 }
 
+async function readJsonBounded(res) {
+  const parts = [];
+  let total = 0;
+  const reader = res.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX_UPSTREAM_BYTES) {
+      await reader.cancel();
+      throw new Error(`Upstream response exceeds ${MAX_UPSTREAM_BYTES} bytes`);
+    }
+    parts.push(value);
+  }
+  return JSON.parse(Buffer.concat(parts).toString("utf8"));
+}
+
+async function sendToolResponse(id, res) {
+  const data = await readJsonBounded(res);
+  let text = JSON.stringify(data, null, 2);
+  if (text.length > MAX_RESULT_CHARS) {
+    let cut = MAX_RESULT_CHARS;
+    const last = text.charCodeAt(cut - 1);
+    if (last >= 0xd800 && last <= 0xdbff) cut -= 1;
+    text = `${text.slice(0, cut)}\n...[truncated ${text.length - cut} chars]`;
+  }
+  return send({
+    jsonrpc: "2.0",
+    id,
+    result: {
+      ...(res.ok ? {} : { isError: true }),
+      content: [{ type: "text", text }],
+    },
+  });
+}
+
 async function handleRequest(req) {
   const { id, method, params } = req;
 
@@ -120,30 +159,14 @@ async function handleRequest(req) {
         const res = await fetch(`${API_BASE}/api/health`, {
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
-        const data = await res.json();
-        return send({
-          jsonrpc: "2.0",
-          id,
-          result: {
-            ...(res.ok ? {} : { isError: true }),
-            content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
-          },
-        });
+        return sendToolResponse(id, res);
       }
 
       if (name === "nexus_models") {
         const res = await fetch(`${API_BASE}/api/models`, {
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
-        const data = await res.json();
-        return send({
-          jsonrpc: "2.0",
-          id,
-          result: {
-            ...(res.ok ? {} : { isError: true }),
-            content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
-          },
-        });
+        return sendToolResponse(id, res);
       }
 
       if (name === "nexus_doctor") {
@@ -151,15 +174,7 @@ async function handleRequest(req) {
           method: "POST",
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
-        const data = await res.json();
-        return send({
-          jsonrpc: "2.0",
-          id,
-          result: {
-            ...(res.ok ? {} : { isError: true }),
-            content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
-          },
-        });
+        return sendToolResponse(id, res);
       }
 
       if (name === "nexus_chat") {
@@ -179,15 +194,7 @@ async function handleRequest(req) {
           }),
           signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
         });
-        const data = await res.json();
-        return send({
-          jsonrpc: "2.0",
-          id,
-          result: {
-            ...(res.ok ? {} : { isError: true }),
-            content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
-          },
-        });
+        return sendToolResponse(id, res);
       }
 
       return send({
@@ -222,11 +229,63 @@ async function handleRequest(req) {
 }
 
 let queue = Promise.resolve();
-const rl = readline.createInterface({
-  input: process.stdin,
-  crlfDelay: Infinity,
+
+// Bounded line reader: a line over MAX_MESSAGE_BYTES is discarded up to its
+// newline and answered with a JSON-RPC error, so the stream stays usable.
+let chunks = [];
+let lineBytes = 0;
+let discarding = false;
+
+function rejectOversize() {
+  queue = queue.then(() =>
+    send({
+      jsonrpc: "2.0",
+      id: null,
+      error: {
+        code: -32600,
+        message: `Message exceeds ${MAX_MESSAGE_BYTES} bytes`,
+      },
+    }),
+  );
+}
+
+function endLine() {
+  if (discarding) {
+    discarding = false;
+    return;
+  }
+  const line = Buffer.concat(chunks).toString("utf8");
+  chunks = [];
+  lineBytes = 0;
+  onLine(line);
+}
+
+process.stdin.on("data", (chunk) => {
+  let start = 0;
+  while (start < chunk.length) {
+    const nl = chunk.indexOf(10, start);
+    const end = nl === -1 ? chunk.length : nl;
+    if (!discarding) {
+      lineBytes += end - start;
+      if (lineBytes > MAX_MESSAGE_BYTES) {
+        discarding = true;
+        chunks = [];
+        lineBytes = 0;
+        rejectOversize();
+      } else {
+        chunks.push(chunk.subarray(start, end));
+      }
+    }
+    if (nl === -1) return;
+    endLine();
+    start = nl + 1;
+  }
 });
-rl.on("line", (line) => {
+process.stdin.on("end", () => {
+  if (!discarding && lineBytes > 0) endLine();
+});
+
+function onLine(line) {
   const trimmed = line.trim();
   if (!trimmed) return;
   queue = queue.then(async () => {
@@ -257,4 +316,4 @@ rl.on("line", (line) => {
       });
     }
   });
-});
+}

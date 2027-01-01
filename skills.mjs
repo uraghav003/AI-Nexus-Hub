@@ -10,13 +10,13 @@ const SKILLS_CACHE_TTL_MS = 30_000;
 let cachedSkills = null;
 let cachedAt = 0;
 
-// This project's skills. With NEXUS_PC_SKILLS=on, also the skill folders in the
-// user's home folder, which are only read. On a name clash the first root wins.
+// This project's skills and PC skills loaded together as one unified skill registry.
+// On a name clash the first root wins. NEXUS_PC_SKILLS=off disables PC skills.
 function getSkillRoots() {
   const roots = [
     { source: "workspace", dir: path.join(__dirname, ".agents", "skills") },
   ];
-  if ((process.env.NEXUS_PC_SKILLS || "").trim().toLowerCase() !== "on") {
+  if ((process.env.NEXUS_PC_SKILLS || "").trim().toLowerCase() === "off") {
     return roots;
   }
   const home = os.homedir();
@@ -75,16 +75,26 @@ export function listSkills({ force = false } = {}) {
     } catch {
       continue;
     }
-    const queue = entries.filter((e) => e.isDirectory() || e.isSymbolicLink()).map((e) => ({ name: e.name, dir: path.join(dir, e.name), depth: 0 }));
+    const queue = entries
+      .filter((e) => e.isDirectory() || e.isSymbolicLink())
+      .map((e) => ({ name: e.name, dir: path.join(dir, e.name), depth: 0 }));
     while (queue.length) {
       const entry = queue.shift();
       if (entry.depth < 3) {
         try {
-          for (const child of fs.readdirSync(entry.dir, { withFileTypes: true })) {
+          for (const child of fs.readdirSync(entry.dir, {
+            withFileTypes: true,
+          })) {
             if (child.isDirectory() && child.name !== "references")
-              queue.push({ name: child.name, dir: path.join(entry.dir, child.name), depth: entry.depth + 1 });
+              queue.push({
+                name: child.name,
+                dir: path.join(entry.dir, child.name),
+                depth: entry.depth + 1,
+              });
           }
-        } catch { /* skip */ }
+        } catch {
+          /* skip */
+        }
       }
       const skillFile = path.join(entry.dir, "SKILL.md");
       if (!fs.existsSync(skillFile)) continue;
@@ -115,7 +125,9 @@ export function listSkills({ force = false } = {}) {
 }
 
 export function getSkillContent(nameOrId) {
-  const target = String(nameOrId || "").trim().toLowerCase();
+  const target = String(nameOrId || "")
+    .trim()
+    .toLowerCase();
   if (!target) return null;
   const skill = listSkills().find(
     (s) => s.name.toLowerCase() === target || s.id.toLowerCase() === target,
@@ -137,7 +149,9 @@ export function buildSkillPromptContext(selectedSkills = []) {
   const seen = new Set();
 
   for (const raw of selectedSkills) {
-    const target = String(raw || "").trim().toLowerCase();
+    const target = String(raw || "")
+      .trim()
+      .toLowerCase();
     if (!target) continue;
     const match = all.find(
       (s) => s.name.toLowerCase() === target || s.id.toLowerCase() === target,
@@ -147,9 +161,7 @@ export function buildSkillPromptContext(selectedSkills = []) {
     try {
       const { body } = parseFrontmatter(fs.readFileSync(match.path, "utf8"));
       if (body) {
-        blocks.push(
-          `[SKILL: ${match.name}]\n${body.slice(0, 2000)}`,
-        );
+        blocks.push(`[SKILL: ${match.name}]\n${body.slice(0, 2000)}`);
       }
     } catch {
       // Skip unreadable skill files

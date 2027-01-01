@@ -154,8 +154,8 @@ async function runDoctorInternal({ autoHeal = true } = {}) {
   ]);
   const hasOtherProvider = Boolean(
     lmstudio.models.length ||
-      process.env.GEMINI_API_KEY ||
-      process.env.OPENAI_API_KEY,
+    process.env.GEMINI_API_KEY ||
+    process.env.OPENAI_API_KEY,
   );
   checks.push({
     name: "local:llamacpp",
@@ -179,9 +179,7 @@ async function runDoctorInternal({ autoHeal = true } = {}) {
   checks.push({
     name: "integration:n8n",
     ok: n8nOk,
-    detail: n8nOk
-      ? `online (${n8nBase})`
-      : `offline (${n8nBase}, optional)`,
+    detail: n8nOk ? `online (${n8nBase})` : `offline (${n8nBase}, optional)`,
     optional: true,
   });
 

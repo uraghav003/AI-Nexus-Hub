@@ -136,7 +136,8 @@ export function removeDailyLearning(id) {
 
 export function learnFromMessage(command) {
   const raw = String(command || "").trim();
-  if (!raw || raw.startsWith("#")) return { rulesAdded: [], learningsAdded: [] };
+  if (!raw || raw.startsWith("#"))
+    return { rulesAdded: [], learningsAdded: [] };
 
   const rulesAdded = [];
   const learningsAdded = [];
@@ -158,7 +159,11 @@ export function learnFromMessage(command) {
   const rememberMatch = raw.match(
     /^(?:remember(?:\s+that)?|note(?:\s+that)?|i\s+prefer)\s*[:\-]?\s*(.+)$/i,
   );
-  if (rememberMatch && rememberMatch[1] && rememberMatch[1].trim().length >= 3) {
+  if (
+    rememberMatch &&
+    rememberMatch[1] &&
+    rememberMatch[1].trim().length >= 3
+  ) {
     const lrnText = /^i\s+prefer/i.test(raw) ? raw : rememberMatch[1];
     const res = addDailyLearning(lrnText);
     if (res?.created) learningsAdded.push(res.entry);

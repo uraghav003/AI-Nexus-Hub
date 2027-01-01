@@ -29,7 +29,11 @@
       }
 
       body {
-        font-family: "Inter", system-ui, -apple-system, sans-serif;
+        font-family:
+          "Inter",
+          system-ui,
+          -apple-system,
+          sans-serif;
         background: var(--bg);
         color: var(--text);
         min-height: 100vh;
@@ -682,31 +686,109 @@
 
       /* Polish 2026-12-27: ChatGPT-jaisa saaf chat, lightweight.
          Sirf layout/CSS — saare IDs, JS aur /api/* calls same hain. */
-      .shell{max-width:820px;padding:10px 16px 14px;gap:8px}
-      .pipeline-card{order:5;opacity:.75}
-      .pipe-step{padding:6px 10px;border-radius:8px}
-      .terminal-card{order:1;flex:1;display:flex;flex-direction:column}
-      .terminal-container{flex:1;min-height:46vh}
-      .control-panel{order:2}
-      .plugins-panel{order:3}
-      .command-box{order:4;position:sticky;bottom:10px;border-radius:24px;padding:8px 10px 8px 18px;background:rgba(20,22,32,.96);border:1px solid var(--border-hover);box-shadow:0 8px 30px rgba(0,0,0,.45)}
-      .input-wrapper input{font-size:1rem;padding:10px 2px}
-      .execute-btn{border-radius:999px;padding:10px 20px}
-      .socket-controls .mini-btn{border-radius:999px}
+      .shell {
+        max-width: 820px;
+        padding: 10px 16px 14px;
+        gap: 8px;
+      }
+      .pipeline-card {
+        order: 5;
+        opacity: 0.75;
+      }
+      .pipe-step {
+        padding: 6px 10px;
+        border-radius: 8px;
+      }
+      .terminal-card {
+        order: 1;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+      }
+      .terminal-container {
+        flex: 1;
+        min-height: 46vh;
+      }
+      .control-panel {
+        order: 2;
+      }
+      .plugins-panel {
+        order: 3;
+      }
+      .command-box {
+        order: 4;
+        position: sticky;
+        bottom: 10px;
+        border-radius: 24px;
+        padding: 8px 10px 8px 18px;
+        background: rgba(20, 22, 32, 0.96);
+        border: 1px solid var(--border-hover);
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+      }
+      .input-wrapper input {
+        font-size: 1rem;
+        padding: 10px 2px;
+      }
+      .execute-btn {
+        border-radius: 999px;
+        padding: 10px 20px;
+      }
+      .socket-controls .mini-btn {
+        border-radius: 999px;
+      }
       /* Header and message box stay in view; only the chat scrolls. */
-      body{height:100vh;height:100dvh;min-height:0}
-      .socket-dock{flex:none}
-      .shell{max-width:none;min-height:0;overflow-y:auto;padding-inline:max(16px,calc((100% - 820px)/2))}
-      .shell>*{flex-shrink:0}
-      .terminal-card{flex:1 0 220px;min-height:220px}
-      .terminal-container{flex:1 1 0;height:auto;min-height:0;max-height:none}
-      .command-box{bottom:0}
-      .input-wrapper input{min-width:0}
-      @media(max-width:680px){
-        .pipeline-card{display:none}
-        .socket-controls,.control-panel .skills-grid{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
-        .socket-controls>*,.skills-grid>*{flex:none}
-        .socket-controls .mini-btn,.control-panel .skill-btn{min-height:40px}
+      body {
+        height: 100vh;
+        height: 100dvh;
+        min-height: 0;
+      }
+      .socket-dock {
+        flex: none;
+      }
+      .shell {
+        max-width: none;
+        min-height: 0;
+        overflow-y: auto;
+        padding-inline: max(16px, calc((100% - 820px) / 2));
+      }
+      .shell > * {
+        flex-shrink: 0;
+      }
+      .terminal-card {
+        flex: 1 0 220px;
+        min-height: 220px;
+      }
+      .terminal-container {
+        flex: 1 1 0;
+        height: auto;
+        min-height: 0;
+        max-height: none;
+      }
+      .command-box {
+        bottom: 0;
+      }
+      .input-wrapper input {
+        min-width: 0;
+      }
+      @media (max-width: 680px) {
+        .pipeline-card {
+          display: none;
+        }
+        .socket-controls,
+        .control-panel .skills-grid {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          max-width: 100%;
+          scrollbar-width: none;
+        }
+        .socket-controls > *,
+        .skills-grid > * {
+          flex: none;
+        }
+        .socket-controls .mini-btn,
+        .control-panel .skill-btn {
+          min-height: 40px;
+        }
       }
     </style>
   </head>
@@ -806,7 +888,9 @@
         class="plugins-panel"
         aria-label="Task and Todo queue"
       >
-        <div class="drawer-hint">Task Queue — click Run to send to AI-NEXUS-HUB.</div>
+        <div class="drawer-hint">
+          Task Queue — click Run to send to AI-NEXUS-HUB.
+        </div>
         <form id="todo-form" class="plugins-form">
           <input
             type="text"
@@ -937,7 +1021,9 @@
           </div>
         </div>
         <div class="terminal-container" id="terminal">
-          <div class="log-entry system">AI-NEXUS-HUB ready. Ask anything or pick skills below.</div>
+          <div class="log-entry system">
+            AI-NEXUS-HUB ready. Ask anything or pick skills below.
+          </div>
         </div>
       </section>
 
@@ -1005,7 +1091,9 @@
         const skillsTodoHint = document.getElementById("skills-todo-hint");
         const skillsToTodoBtn = document.getElementById("skills-to-todo-btn");
         const hashPicker = document.getElementById("hash-picker");
-        const attachedSkillsBar = document.getElementById("attached-skills-bar");
+        const attachedSkillsBar = document.getElementById(
+          "attached-skills-bar",
+        );
         const todosToggleBtn = document.getElementById("todos-toggle-btn");
         const todosPanel = document.getElementById("todos-panel");
         const todoForm = document.getElementById("todo-form");
@@ -1119,8 +1207,7 @@
           const query = (skillsSearch.value || "").trim().toLowerCase();
           const filtered = allSkills.filter((s) => {
             const matchSource =
-              activeSkillSource === "all" ||
-              s.source === activeSkillSource;
+              activeSkillSource === "all" || s.source === activeSkillSource;
             if (!matchSource) return false;
             if (!query) return true;
             return (
@@ -1225,7 +1312,13 @@
           const pos = input.selectionStart ?? val.length;
           const before = val.slice(0, pos);
           const match = before.match(/(?:^|\s)#([^\s#]*)$/);
-          return match ? { query: match[1].toLowerCase(), index: pos - match[1].length - 1, end: pos } : null;
+          return match
+            ? {
+                query: match[1].toLowerCase(),
+                index: pos - match[1].length - 1,
+                end: pos,
+              }
+            : null;
         }
 
         function renderHashPicker() {
@@ -1251,7 +1344,8 @@
               prefix: "#rule ",
               name: "rule",
               source: "memory",
-              description: "Save a permanent rule AI-NEXUS-HUB will never forget",
+              description:
+                "Save a permanent rule AI-NEXUS-HUB will never forget",
             });
           }
           if (!q || "remember".startsWith(q)) {
@@ -1282,7 +1376,10 @@
             }
           }
           hashMatches = items;
-          hashActiveIndex = Math.min(hashActiveIndex, Math.max(0, items.length - 1));
+          hashActiveIndex = Math.min(
+            hashActiveIndex,
+            Math.max(0, items.length - 1),
+          );
           hashPicker.innerHTML = "";
           if (items.length === 0) {
             closeHashPicker();
@@ -1351,7 +1448,10 @@
         });
 
         input.addEventListener("keydown", (e) => {
-          if (!hashPicker.classList.contains("open") || hashMatches.length === 0) {
+          if (
+            !hashPicker.classList.contains("open") ||
+            hashMatches.length === 0
+          ) {
             return;
           }
           if (e.key === "ArrowDown") {
@@ -1504,7 +1604,10 @@
             body: JSON.stringify({ title, skills }),
           });
           if (res.ok) {
-            appendLog(`[TODO] Saved with skills: ${skills.join(", ")}`, "system");
+            appendLog(
+              `[TODO] Saved with skills: ${skills.join(", ")}`,
+              "system",
+            );
             loadTodosUI();
           }
         });
