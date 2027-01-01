@@ -12,7 +12,9 @@ import {
   extractInteractionResult,
   handleSystemCommand,
   isSelfLoopUrl,
+  migrateTodoSkills,
 } from "../server.mjs";
+import { buildSkillPromptContext } from "../skills.mjs";
 import {
   buildMemoryPromptContext,
   learnFromMessage,
@@ -608,4 +610,28 @@ test("memory.mjs learns rules and daily notes, injects prompt context, and /api/
     else process.env.NEXUS_MEMORY_PATH = prevPath;
     if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
   }
+});
+
+test("saved tasks keep their skill instructions after the sari-hub rename", () => {
+  const todos = [
+    { title: "Apply #sari-hub #Planner", skills: ["sari-hub", "Planner"] },
+    { title: "both", skills: ["ai-nexus-hub", "sari-hub"] },
+    { title: "about #sari-hub" },
+    null,
+  ];
+  assert.equal(migrateTodoSkills(todos), true);
+  assert.deepEqual(todos, [
+    {
+      title: "Apply #ai-nexus-hub #Planner",
+      skills: ["ai-nexus-hub", "Planner"],
+    },
+    { title: "both", skills: ["ai-nexus-hub"] },
+    { title: "about #sari-hub" },
+    null,
+  ]);
+  assert.match(
+    buildSkillPromptContext(todos[0].skills),
+    /\[SKILL: ai-nexus-hub\]/,
+  );
+  assert.equal(migrateTodoSkills(todos), false);
 });
