@@ -692,7 +692,20 @@ function loadTodos() {
   try {
     if (!fs.existsSync(TODOS_PATH)) return [];
     const data = JSON.parse(fs.readFileSync(TODOS_PATH, "utf8"));
-    return Array.isArray(data) ? data : [];
+    if (!Array.isArray(data)) return [];
+    // Tasks saved before the rename refer to the hub skill by its old name.
+    return data.map((todo) =>
+      Array.isArray(todo?.skills) && todo.skills.includes("sari-hub")
+        ? {
+            ...todo,
+            skills: [
+              ...new Set(
+                todo.skills.map((s) => (s === "sari-hub" ? "ai-nexus-hub" : s)),
+              ),
+            ],
+          }
+        : todo,
+    );
   } catch {
     return [];
   }

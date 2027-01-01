@@ -339,7 +339,7 @@ test("user-supplied URLs cannot reach internal addresses", async () => {
   }
 });
 
-test("server reads signup URL from .env; doctor sets corrupt data aside and accepts cloud-only", async () => {
+test("server reads signup URL from .env and renames the hub skill in saved tasks; doctor sets corrupt data aside and accepts cloud-only", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-app-"));
   const hook = http.createServer((req, res) => req.resume().on("end", () => res.end()));
   await new Promise((resolve) => hook.listen(0, "127.0.0.1", resolve));
@@ -348,6 +348,10 @@ test("server reads signup URL from .env; doctor sets corrupt data aside and acce
   }
   fs.writeFileSync(path.join(dir, ".env"), `SIGNUP_WEBHOOK_URL=http://127.0.0.1:${hook.address().port}/\n`);
   fs.writeFileSync(path.join(dir, "memory.json"), "{broken");
+  fs.writeFileSync(
+    path.join(dir, "todos.json"),
+    JSON.stringify([{ id: "t1", title: "old", skills: ["sari-hub", "ui-designer"] }]),
+  );
   const env = { ...process.env, PORT: "0", GEMINI_API_KEY: "dummy" };
   delete env.SIGNUP_WEBHOOK_URL;
   delete env.NEXUS_MEMORY_PATH;
@@ -366,6 +370,8 @@ test("server reads signup URL from .env; doctor sets corrupt data aside and acce
       body: JSON.stringify({ name: "T", email: "t@example.com", mobile: "+911234567890", workspace: "W", consent: true }),
     });
     assert.equal(signup.status, 202);
+    const { todos } = JSON.parse((await rawRequest(port, { path: "/api/todos" })).text);
+    assert.deepEqual(todos[0].skills, ["ai-nexus-hub", "ui-designer"]);
     const report = JSON.parse(
       (await rawRequest(port, { path: "/api/doctor/run", method: "POST" })).text,
     );
