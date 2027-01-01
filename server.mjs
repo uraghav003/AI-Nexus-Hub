@@ -523,19 +523,7 @@ function checkApiAccess(req, pathname) {
   ) {
     return null;
   }
-  const token = (process.env.SARI_ACCESS_TOKEN || "").trim();
-  if (!token) {
-    return {
-      status: 403,
-      error: "Remote access is disabled. Set SARI_ACCESS_TOKEN on the host.",
-    };
-  }
-  const provided =
-    req.headers["x-sari-token"] ||
-    String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
-  return secretsMatch(provided, token)
-    ? null
-    : { status: 401, error: "Access token required." };
+  return { status: 403, error: "This app only works on the computer it runs on." };
 }
 
 // Separate lists: a shared one matches every IPv4 address against ::ffff:0:0/96.
@@ -652,7 +640,7 @@ function corsHeaders(req) {
     Vary: "Origin",
     "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers":
-      "Content-Type, Authorization, x-gemini-api-key, x-webhook-secret, x-sari-token",
+      "Content-Type, x-gemini-api-key, x-webhook-secret",
   };
 }
 

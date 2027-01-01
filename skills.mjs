@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,42 +9,11 @@ const SKILLS_CACHE_TTL_MS = 30_000;
 let cachedSkills = null;
 let cachedAt = 0;
 
+// Only this project's skills: the app does not read other folders on the PC.
 function getSkillRoots() {
-  const home = os.homedir();
-  const roots = [
+  return [
     { source: "workspace", dir: path.join(__dirname, ".agents", "skills") },
-    { source: "agents", dir: path.join(home, ".agents", "skills") },
-    {
-      source: "gemini",
-      dir: path.join(home, ".gemini", "config", "skills"),
-    },
   ];
-
-  const pluginsDir = path.join(home, ".gemini", "config", "plugins");
-  if (fs.existsSync(pluginsDir)) {
-    try {
-      for (const pluginEntry of fs.readdirSync(pluginsDir, {
-        withFileTypes: true,
-      })) {
-        if (!pluginEntry.isDirectory()) continue;
-        const pluginSkillsDir = path.join(
-          pluginsDir,
-          pluginEntry.name,
-          "skills",
-        );
-        if (fs.existsSync(pluginSkillsDir)) {
-          roots.push({
-            source: `plugin:${pluginEntry.name}`,
-            dir: pluginSkillsDir,
-          });
-        }
-      }
-    } catch {
-      // Skip unreadable plugins dir
-    }
-  }
-
-  return roots;
 }
 
 function parseFrontmatter(raw) {

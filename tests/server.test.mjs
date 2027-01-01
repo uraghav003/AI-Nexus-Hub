@@ -264,22 +264,17 @@ test("cross-site and null origins are blocked, local and same-origin allowed", a
   });
 });
 
-test("non-local access needs the token, including through a loopback tunnel", async () => {
+test("API is local only, including through a loopback tunnel; signup and secret webhook stay open", async () => {
   const remote = { host: "demo.trycloudflare.com" };
-  const path = "/api/todos";
-  await withServer({ SARI_ACCESS_TOKEN: undefined }, async (port) => {
-    assert.equal((await rawRequest(port, { path, headers: remote })).status, 403);
-  });
-  await withServer({ SARI_ACCESS_TOKEN: "tok", WEBHOOK_SECRET: "hook" }, async (port) => {
-    const status = async (headers, p = path, extra = {}) =>
+  await withServer({ WEBHOOK_SECRET: "hook" }, async (port) => {
+    const status = async (headers, p = "/api/todos", extra = {}) =>
       (await rawRequest(port, { path: p, headers, ...extra })).status;
-    assert.equal(await status(remote), 401);
-    assert.equal(await status({ "x-forwarded-for": "203.0.113.5" }), 401);
-    assert.equal(await status({ ...remote, "x-sari-token": "bad" }), 401);
-    assert.equal(await status({ ...remote, "x-sari-token": "tok" }), 200);
-    assert.equal(await status({ ...remote, authorization: "Bearer tok" }), 200);
+    assert.equal(await status({}), 200);
+    assert.equal(await status(remote), 403);
+    assert.equal(await status({ "x-forwarded-for": "203.0.113.5" }), 403);
     const post = { method: "POST", body: "{}" };
-    assert.equal(await status(remote, "/api/webhook", post), 401);
+    assert.equal(await status(remote, "/api/chat", post), 403);
+    assert.equal(await status(remote, "/api/webhook", post), 403);
     assert.equal(await status({ ...remote, "x-webhook-secret": "hook" }, "/api/webhook", post), 400);
     assert.equal(await status(remote, "/api/signup", post), 400);
     assert.equal(await status(remote, "/signup"), 200);

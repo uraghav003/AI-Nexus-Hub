@@ -2,7 +2,7 @@
 UI Designer zaroorat par teen jagah se skill/knowledge bula sakta hai. Order yahi hai, duplicate banana mana hai.
 ## 1. Skills folder (local, pehle)
 - Path: ~/workspace/submodel-studio/skills/ — designer-segment, director, threed, motion, qc aadi existing skills
-- PC par: ~/.agents/skills + ~/.gemini (280 skills, Sari Hub wahi se padhta hai)
+- Hub sirf project ke `.agents/skills` padhta hai (standalone); PC ke ~/.agents aur ~/.gemini folders nahi
 - Pattern: registry/pattern-match se skill chuno, typed JSON in/out, timeout + ek retry, anchor final check
 ## 2. NotebookLM (yaad/source)
 - Notebook mapping chart ke hisaab se: Local Agents Hub (hub/driver memory), Agentic AI Tracker (design seekhna), DC MASTER BRAIN (P1, alag — UI design mein P1 data nahi)
