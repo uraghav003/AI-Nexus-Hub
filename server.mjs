@@ -688,27 +688,44 @@ function savePlugins(plugins) {
   fs.writeFileSync(PLUGINS_PATH, JSON.stringify(plugins, null, 2), "utf8");
 }
 
+// Updates tasks saved before the sari-hub skill was renamed, in place.
+// Returns true when something changed.
+export function migrateTodoSkills(todos) {
+  let changed = false;
+  for (const todo of todos) {
+    if (!Array.isArray(todo?.skills) || !todo.skills.includes("sari-hub")) {
+      continue;
+    }
+    todo.skills = [
+      ...new Set(
+        todo.skills.map((s) => (s === "sari-hub" ? "ai-nexus-hub" : s)),
+      ),
+    ];
+    if (typeof todo.title === "string") {
+      todo.title = todo.title.replace(/#sari-hub(?![\w-])/g, "#ai-nexus-hub");
+    }
+    changed = true;
+  }
+  return changed;
+}
+
 function loadTodos() {
+  let todos;
   try {
     if (!fs.existsSync(TODOS_PATH)) return [];
-    const data = JSON.parse(fs.readFileSync(TODOS_PATH, "utf8"));
-    if (!Array.isArray(data)) return [];
-    // Tasks saved before the rename refer to the hub skill by its old name.
-    return data.map((todo) =>
-      Array.isArray(todo?.skills) && todo.skills.includes("sari-hub")
-        ? {
-            ...todo,
-            skills: [
-              ...new Set(
-                todo.skills.map((s) => (s === "sari-hub" ? "ai-nexus-hub" : s)),
-              ),
-            ],
-          }
-        : todo,
-    );
+    todos = JSON.parse(fs.readFileSync(TODOS_PATH, "utf8"));
   } catch {
     return [];
   }
+  if (!Array.isArray(todos)) return [];
+  if (migrateTodoSkills(todos)) {
+    try {
+      saveTodos(todos);
+    } catch {
+      // Still serve the migrated tasks; the next load retries the write.
+    }
+  }
+  return todos;
 }
 
 function saveTodos(todos) {
