@@ -1179,6 +1179,10 @@
                 id: "workspace",
                 label: `Workspace (${allSkills.filter((s) => s.source === "workspace").length})`,
               },
+              {
+                id: "pc",
+                label: `PC (${allSkills.filter((s) => s.source === "pc").length})`,
+              },
             ];
             for (const src of sources) {
               const btn = document.createElement("button");
@@ -1884,6 +1888,7 @@
             }
 
             appendLog(data.reply, "success");
+            loadMemoryUI();
             chatHistory.push(
               { role: "user", text: command },
               { role: "assistant", text: data.reply },

@@ -14,7 +14,7 @@ import {
   isSelfLoopUrl,
   migrateTodoSkills,
 } from "../server.mjs";
-import { buildSkillPromptContext } from "../skills.mjs";
+import { buildSkillPromptContext, listSkills } from "../skills.mjs";
 import {
   buildMemoryPromptContext,
   learnFromMessage,
@@ -634,4 +634,44 @@ test("saved tasks keep their skill instructions after the sari-hub rename", () =
     /\[SKILL: ai-nexus-hub\]/,
   );
   assert.equal(migrateTodoSkills(todos), false);
+});
+
+test("PC skills load only when NEXUS_PC_SKILLS is on, and project skills win", (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-home-"));
+  const add = (dir, name, description) => {
+    const folder = path.join(home, dir, name);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(
+      path.join(folder, "SKILL.md"),
+      `---\nname: ${name}\ndescription: ${description}\n---\nPC body of ${name}`,
+    );
+  };
+  add(".claude/skills", "pc-claude", ">-\n  two\n  lines\nlicense: MIT");
+  add(".agents/skills", "pc-agents", "a");
+  add(".gemini/config/skills", "pc-gemini", "g");
+  add(".gemini/config/plugins/demo/skills", "pc-plugin", "p");
+  add(".claude/skills", "ai-nexus-hub", "clash");
+
+  const old = process.env.NEXUS_PC_SKILLS;
+  t.mock.method(os, "homedir", () => home);
+  t.after(() => {
+    if (old === undefined) delete process.env.NEXUS_PC_SKILLS;
+    else process.env.NEXUS_PC_SKILLS = old;
+    t.mock.restoreAll();
+    listSkills({ force: true });
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+
+  delete process.env.NEXUS_PC_SKILLS;
+  assert.ok(listSkills({ force: true }).every((s) => s.source === "workspace"));
+
+  process.env.NEXUS_PC_SKILLS = "on";
+  const skills = listSkills({ force: true });
+  assert.deepEqual(
+    skills.filter((s) => s.source === "pc").map((s) => s.name),
+    ["pc-agents", "pc-claude", "pc-gemini", "pc-plugin"],
+  );
+  assert.equal(skills.find((s) => s.name === "pc-claude").description, "two lines");
+  assert.equal(skills.find((s) => s.name === "ai-nexus-hub").source, "workspace");
+  assert.match(buildSkillPromptContext(["pc-claude"]), /PC body of pc-claude/);
 });
