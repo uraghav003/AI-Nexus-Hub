@@ -1,10 +1,10 @@
-# Sari — Skills, Plugins & Automation Guide
+# AI-NEXUS-HUB — Skills, Plugins & Automation Guide
 
 ## 1. 1-to-1 Orchestration Flow
-`CMD` → `Lead AI (Sari)` → `Subagent Helpers (Skills)` → `Model Pipeline`
+`CMD` → `Lead AI (AI-NEXUS-HUB)` → `Subagent Helpers (Skills)` → `Model Pipeline`
 
 - **Skill Mode**:
-  - `Skill: Auto` — Sari routes automatically based on your command.
+  - `Skill: Auto` — AI-NEXUS-HUB routes automatically based on your command.
   - `Developer Override` — Click any combination of `Planner`, `Researcher`, `Builder`, `Reviewer`, or `Web DeepSearch` in the UI (or pass `skills: [...]` to `POST /api/chat`).
 - **Model Pipeline**:
   - `Auto (Local Pipeline)`: `llama.cpp` (`127.0.0.1:11435`, prioritizing `lfm2.5-350m` → `gemma-3-1b` → `qwen3.5:2b` → `qwen3-1.7b` → `qwen2.5-1.5b` → `llama3.2:3b` → `llama3.2:3b-64k` → `gemma3:4b` → `qwen3.5:4b`) → LM Studio (`127.0.0.1:1234`) → Gemini Interactions API (`gemini-helium` default / `gemini-3.5-flash-lite`, with `system_instruction`, stateful `previousInteractionId`, and `googleSearch` grounding + `citations`) → OpenAI (`gpt-4o-mini`) → fallback.
@@ -34,10 +34,10 @@ Connect any external app (n8n, Zapier, Make, Cloudflare Workers, custom APIs):
 - `DELETE /api/todos?id=...` — Remove task
 
 ## 5. MCP Tools (`mcp-server.mjs`)
-- `sari_health` — Backend health, Doctor status, and active local/cloud providers
-- `sari_models` — List discovered local & cloud models
-- `sari_doctor` — Run Doctor diagnostics and auto-heal
-- `sari_chat` — Send `command`, optional `model`, and `history`
+- `nexus_health` — Backend health, Doctor status, and active local/cloud providers
+- `nexus_models` — List discovered local & cloud models
+- `nexus_doctor` — Run Doctor diagnostics and auto-heal
+- `nexus_chat` — Send `command`, optional `model`, and `history`
 
 ## 6. Cloudflare Tunnel
-- Run `pnpm run tunnel` (`cloudflared tunnel --url http://localhost:5000`) to expose Sari over HTTPS.
+- Run `pnpm run tunnel` (`cloudflared tunnel --url http://localhost:5000`) to expose the sign-up page and the `WEBHOOK_SECRET`-protected webhook over HTTPS. Chat and the rest of the API stay local.

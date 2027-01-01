@@ -222,7 +222,7 @@ export async function callOpenAICompat(
     ];
 
     const systemContent = [
-      `You are Sari, a personal AI assistant coordinating specialist agents (${agents.join(", ")}). Give a concise, helpful response.`,
+      `You are AI-NEXUS-HUB, a personal AI assistant coordinating specialist agents (${agents.join(", ")}). Give a concise, helpful response.`,
       skillContext ? `\nActive SKILL.md instructions:\n${skillContext}` : "",
     ].join("");
 
@@ -368,7 +368,7 @@ export async function callGemini(
       : (process.env.GEMINI_MODEL || GEMINI_MODEL).trim();
 
   const systemInstruction = [
-    `You are Sari, a personal AI assistant coordinating specialist agents (${agents.join(", ")}). Give a concise, helpful, grounded response.`,
+    `You are AI-NEXUS-HUB, a personal AI assistant coordinating specialist agents (${agents.join(", ")}). Give a concise, helpful, grounded response.`,
     skillContext ? `\nActive SKILL.md instructions:\n${skillContext}` : "",
   ].join("");
 
@@ -427,7 +427,7 @@ async function callOpenAI(prompt, agents, history = [], skillContext = "") {
     {
       role: "system",
       content: [
-        `You are Sari, a personal AI assistant coordinating specialist agents (${agents.join(", ")}). Give a concise, helpful response.`,
+        `You are AI-NEXUS-HUB, a personal AI assistant coordinating specialist agents (${agents.join(", ")}). Give a concise, helpful response.`,
         skillContext ? `\nActive SKILL.md instructions:\n${skillContext}` : "",
       ].join(""),
     },
@@ -822,7 +822,7 @@ async function runAiPipeline({
   }
 
   if (!reply) {
-    reply = `Sari backend received "${command.trim()}" (agents: ${agents.join(", ")}). Start llama.cpp on port 11435 or set GEMINI_API_KEY / OPENAI_API_KEY in .env to enable live LLM responses.`;
+    reply = `AI-NEXUS-HUB backend received "${command.trim()}" (agents: ${agents.join(", ")}). Start llama.cpp on port 11435 or set GEMINI_API_KEY / OPENAI_API_KEY in .env to enable live LLM responses.`;
   }
 
   return { reply, provider, warnings, interactionId, citations };
@@ -1152,7 +1152,7 @@ export function createAppServer() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            event: parsed.event || "sari.trigger",
+            event: parsed.event || "nexus.trigger",
             command: parsed.command || "",
             data: parsed.data ?? null,
             timestamp: new Date().toISOString(),
@@ -1445,7 +1445,7 @@ export function createAppServer() {
         });
 
         const n8nPayload = {
-          event: "sari.chat",
+          event: "nexus.chat",
           command: command.trim(),
           agents,
           reply,
@@ -1604,6 +1604,6 @@ if (
   server.listen(PORT, HOST, () => {
     const addr = server.address();
     const actualPort = typeof addr === "object" && addr ? addr.port : PORT;
-    console.log(`Sari backend running at http://localhost:${actualPort}`);
+    console.log(`AI-NEXUS-HUB backend running at http://localhost:${actualPort}`);
   });
 }

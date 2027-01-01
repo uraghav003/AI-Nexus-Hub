@@ -491,7 +491,7 @@ test("POST /api/chat routes gemini-* models directly and returns interactionId a
 
 test("GET /api/skills?refresh=1 returns only project skills and /api/todos completes full lifecycle", async () => {
   const prevHome = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "sari-home-"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-home-"));
   const skillDir = path.join(home, ".gemini/config/plugins/demo/skills/demo-skill");
   fs.mkdirSync(skillDir, { recursive: true });
   fs.writeFileSync(
@@ -551,12 +551,12 @@ test("GET /api/skills?refresh=1 returns only project skills and /api/todos compl
 });
 
 test("memory.mjs learns rules and daily notes, injects prompt context, and /api/memory CRUD works", async () => {
-  const prevPath = process.env.SARI_MEMORY_PATH;
+  const prevPath = process.env.NEXUS_MEMORY_PATH;
   const tempFile = path.join(
     os.tmpdir(),
-    `sari-memory-test-${Date.now()}-${Math.random().toString(36).slice(2)}.json`,
+    `nexus-memory-test-${Date.now()}-${Math.random().toString(36).slice(2)}.json`,
   );
-  process.env.SARI_MEMORY_PATH = tempFile;
+  process.env.NEXUS_MEMORY_PATH = tempFile;
 
   const server = createAppServer();
   await new Promise((resolve) => server.listen(0, resolve));
@@ -604,8 +604,8 @@ test("memory.mjs learns rules and daily notes, injects prompt context, and /api/
     assert.equal(deleted.ok, true);
   } finally {
     await new Promise((resolve) => server.close(resolve));
-    if (prevPath === undefined) delete process.env.SARI_MEMORY_PATH;
-    else process.env.SARI_MEMORY_PATH = prevPath;
+    if (prevPath === undefined) delete process.env.NEXUS_MEMORY_PATH;
+    else process.env.NEXUS_MEMORY_PATH = prevPath;
     if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
   }
 });

@@ -97,8 +97,8 @@ async function checkN8nHealth(n8nBase) {
 function checkDataFiles(autoHeal, healed) {
   return ["plugins.json", "todos.json", "memory.json"].map((name) => {
     const filePath =
-      name === "memory.json" && process.env.SARI_MEMORY_PATH
-        ? process.env.SARI_MEMORY_PATH
+      name === "memory.json" && process.env.NEXUS_MEMORY_PATH
+        ? process.env.NEXUS_MEMORY_PATH
         : path.join(__dirname, name);
     const check = { name: `data:${name}`, ok: true, detail: "valid" };
     try {

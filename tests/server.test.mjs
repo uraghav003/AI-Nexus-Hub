@@ -340,7 +340,7 @@ test("user-supplied URLs cannot reach internal addresses", async () => {
 });
 
 test("server reads signup URL from .env; doctor sets corrupt data aside and accepts cloud-only", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sari-app-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-app-"));
   const hook = http.createServer((req, res) => req.resume().on("end", () => res.end()));
   await new Promise((resolve) => hook.listen(0, "127.0.0.1", resolve));
   for (const f of ["server.mjs", "mcp-server.mjs", "doctor.mjs", "skills.mjs", "memory.mjs", "NexusAIAgent.html", "package.json"]) {
@@ -350,7 +350,7 @@ test("server reads signup URL from .env; doctor sets corrupt data aside and acce
   fs.writeFileSync(path.join(dir, "memory.json"), "{broken");
   const env = { ...process.env, PORT: "0", GEMINI_API_KEY: "dummy" };
   delete env.SIGNUP_WEBHOOK_URL;
-  delete env.SARI_MEMORY_PATH;
+  delete env.NEXUS_MEMORY_PATH;
   const child = spawn(process.execPath, ["server.mjs"], { cwd: dir, env });
   try {
     const port = await new Promise((resolve, reject) => {

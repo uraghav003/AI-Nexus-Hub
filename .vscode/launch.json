@@ -4,14 +4,14 @@
     {
       "type": "node",
       "request": "launch",
-      "name": "Launch Sari Backend",
+      "name": "Launch AI-NEXUS-HUB Backend",
       "program": "${workspaceFolder}/server.mjs",
       "console": "integratedTerminal"
     },
     {
       "type": "node",
       "request": "launch",
-      "name": "Launch Sari MCP Server",
+      "name": "Launch AI-NEXUS-HUB MCP Server",
       "program": "${workspaceFolder}/mcp-server.mjs",
       "console": "integratedTerminal"
     }
