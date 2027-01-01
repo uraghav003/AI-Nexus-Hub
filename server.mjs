@@ -782,6 +782,24 @@ function dispatchPlugins(eventPayload) {
   return plugins.length;
 }
 
+// A short reason for the user. The provider's own error text stays in the log.
+export function cloudFailureReason(name, err) {
+  const message = err instanceof Error ? err.message : String(err);
+  const status = Number(message.match(/API error \((\d{3})\)/)?.[1]);
+  if (
+    status === 401 ||
+    status === 403 ||
+    (status === 400 && /api.?key/i.test(message))
+  ) {
+    return `${name} rejected the API key (${status})`;
+  }
+  if (status === 429) return `${name} usage limit reached (429)`;
+  if (status === 404) return `${name} does not have this model (404)`;
+  if (status) return `${name} returned an error (${status})`;
+  if (err?.name === "TimeoutError") return `${name} did not answer in time`;
+  return `${name} could not be reached`;
+}
+
 async function runAiPipeline({
   command,
   agents,
@@ -800,12 +818,14 @@ async function runAiPipeline({
   const warnings = [];
 
   const wantsGeminiModel = /^gemini-/i.test(preferredModel);
-  if (!overrideKey && !previousInteractionId && !wantsGeminiModel) {
+  const geminiFirst =
+    Boolean(overrideKey || previousInteractionId) || wantsGeminiModel;
+  const tryLocal = async () => {
     const localResult = await callLocalModels(
       command,
       agents,
       history,
-      preferredModel,
+      wantsGeminiModel ? "" : preferredModel,
       skillContext,
       maxTokens,
     );
@@ -813,7 +833,8 @@ async function runAiPipeline({
       reply = localResult.reply;
       provider = localResult.provider;
     }
-  }
+  };
+  if (!geminiFirst) await tryLocal();
 
   if (!reply) {
     try {
@@ -834,12 +855,18 @@ async function runAiPipeline({
         provider = geminiResult.provider;
         interactionId = geminiResult.interactionId;
         citations = geminiResult.citations;
+      } else if (overrideKey || process.env.GEMINI_API_KEY) {
+        warnings.push("Gemini sent an empty answer");
+      } else if (wantsGeminiModel) {
+        warnings.push("Gemini has no API key");
       }
     } catch (e) {
       console.warn("Gemini fallback:", e instanceof Error ? e.message : e);
-      warnings.push("Gemini unavailable");
+      warnings.push(cloudFailureReason("Gemini", e));
     }
   }
+
+  if (!reply && geminiFirst) await tryLocal();
 
   if (!reply) {
     try {
@@ -847,12 +874,14 @@ async function runAiPipeline({
       if (reply) provider = "openai";
     } catch (e) {
       console.warn("OpenAI fallback:", e instanceof Error ? e.message : e);
-      warnings.push("OpenAI unavailable");
+      warnings.push(cloudFailureReason("OpenAI", e));
     }
   }
 
   if (!reply) {
-    reply = `AI-NEXUS-HUB backend received "${command.trim()}" (agents: ${agents.join(", ")}). Start llama.cpp on port 11435 or set GEMINI_API_KEY / OPENAI_API_KEY in .env to enable live LLM responses.`;
+    reply = warnings.length
+      ? `No AI model answered. ${warnings.join(". ")}. No local model answered either.`
+      : `AI-NEXUS-HUB backend received "${command.trim()}" (agents: ${agents.join(", ")}). Start llama.cpp on port 11435 or set GEMINI_API_KEY / OPENAI_API_KEY in .env to enable live LLM responses.`;
   }
 
   return { reply, provider, warnings, interactionId, citations };
