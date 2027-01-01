@@ -490,6 +490,17 @@ test("POST /api/chat routes gemini-* models directly and returns interactionId a
 });
 
 test("GET /api/skills?refresh=1 returns refreshed plugin skills and /api/todos completes full lifecycle", async () => {
+  const prevHome = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "sari-home-"));
+  const skillDir = path.join(home, ".gemini/config/plugins/demo/skills/demo-skill");
+  fs.mkdirSync(skillDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(skillDir, "SKILL.md"),
+    "---\nname: demo-plugin-skill\n---\nDemo",
+  );
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+
   const server = createAppServer();
   await new Promise((resolve) => server.listen(0, resolve));
   const { port } = server.address();
@@ -531,6 +542,11 @@ test("GET /api/skills?refresh=1 returns refreshed plugin skills and /api/todos c
     }
   } finally {
     await new Promise((resolve) => server.close(resolve));
+    for (const [key, value] of Object.entries(prevHome)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    fs.rmSync(home, { recursive: true, force: true });
   }
 });
 

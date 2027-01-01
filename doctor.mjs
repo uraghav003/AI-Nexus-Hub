@@ -92,6 +92,36 @@ async function checkN8nHealth(n8nBase) {
   }
 }
 
+// A corrupt data file reads as empty and is then overwritten by the next save,
+// so set it aside to keep its contents recoverable.
+function checkDataFiles(autoHeal, healed) {
+  return ["plugins.json", "todos.json", "memory.json"].map((name) => {
+    const filePath =
+      name === "memory.json" && process.env.SARI_MEMORY_PATH
+        ? process.env.SARI_MEMORY_PATH
+        : path.join(__dirname, name);
+    const check = { name: `data:${name}`, ok: true, detail: "valid" };
+    try {
+      if (!fs.existsSync(filePath)) return { ...check, detail: "not created" };
+      JSON.parse(fs.readFileSync(filePath, "utf8"));
+      return check;
+    } catch (err) {
+      if (!(err instanceof SyntaxError) || !autoHeal) {
+        return { ...check, ok: false, detail: err.message };
+      }
+      const backup = `${filePath}.corrupt-${Date.now()}`;
+      try {
+        fs.renameSync(filePath, backup);
+      } catch (renameErr) {
+        return { ...check, ok: false, detail: renameErr.message };
+      }
+      const detail = `corrupt file moved to ${path.basename(backup)}`;
+      healed.push({ name: check.name, detail });
+      return { ...check, detail };
+    }
+  });
+}
+
 async function runDoctorInternal({ autoHeal = true } = {}) {
   const { llamacppBase, lmstudioBase, n8nBase } = getServiceUrls();
   const checks = [];
@@ -116,16 +146,26 @@ async function runDoctorInternal({ autoHeal = true } = {}) {
     });
   }
 
-  const llamacpp = await fetchOpenAICompatModels(llamacppBase);
+  checks.push(...checkDataFiles(autoHeal, healed));
+
+  const [llamacpp, lmstudio] = await Promise.all([
+    fetchOpenAICompatModels(llamacppBase),
+    fetchOpenAICompatModels(lmstudioBase),
+  ]);
+  const hasOtherProvider = Boolean(
+    lmstudio.models.length ||
+      process.env.GEMINI_API_KEY ||
+      process.env.OPENAI_API_KEY,
+  );
   checks.push({
     name: "local:llamacpp",
     ok: llamacpp.ok,
     detail: llamacpp.ok
       ? `${llamacpp.models.length} model(s): ${llamacpp.models.join(", ")}`
       : `offline (${llamacppBase})`,
+    optional: hasOtherProvider,
   });
 
-  const lmstudio = await fetchOpenAICompatModels(lmstudioBase);
   checks.push({
     name: "local:lmstudio",
     ok: lmstudio.ok,

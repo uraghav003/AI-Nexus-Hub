@@ -1,7 +1,12 @@
 import readline from "node:readline";
 
-const API_BASE = process.env.SARI_API_BASE || "http://localhost:5000";
+const API_BASE = process.env.SARI_API_BASE || "http://127.0.0.1:5000";
 const FETCH_TIMEOUT_MS = 15000;
+// Chat may wait on web search plus several model attempts.
+const CHAT_TIMEOUT_MS = 180000;
+const AUTH_HEADERS = process.env.SARI_ACCESS_TOKEN
+  ? { "x-sari-token": process.env.SARI_ACCESS_TOKEN.trim() }
+  : {};
 
 const TOOLS = [
   {
@@ -116,6 +121,7 @@ async function handleRequest(req) {
     try {
       if (name === "sari_health") {
         const res = await fetch(`${API_BASE}/api/health`, {
+          headers: AUTH_HEADERS,
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
         const data = await res.json();
@@ -131,6 +137,7 @@ async function handleRequest(req) {
 
       if (name === "sari_models") {
         const res = await fetch(`${API_BASE}/api/models`, {
+          headers: AUTH_HEADERS,
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
         const data = await res.json();
@@ -147,6 +154,7 @@ async function handleRequest(req) {
       if (name === "sari_doctor") {
         const res = await fetch(`${API_BASE}/api/doctor/run`, {
           method: "POST",
+          headers: AUTH_HEADERS,
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
         const data = await res.json();
@@ -163,7 +171,7 @@ async function handleRequest(req) {
       if (name === "sari_chat") {
         const res = await fetch(`${API_BASE}/api/chat`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
           body: JSON.stringify({
             command: String(args.command || ""),
             ...(typeof args.model === "string" ? { model: args.model } : {}),
@@ -175,7 +183,7 @@ async function handleRequest(req) {
               : {}),
             ...(Array.isArray(args.history) ? { history: args.history } : {}),
           }),
-          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+          signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
         });
         const data = await res.json();
         return send({

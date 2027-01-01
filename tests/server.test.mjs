@@ -1,11 +1,16 @@
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import dns from "node:dns";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
 
 process.env.LLAMACPP_HOST = process.env.LLAMACPP_HOST || "http://127.0.0.1:1";
 process.env.LMSTUDIO_HOST = process.env.LMSTUDIO_HOST || "http://127.0.0.1:1";
 
-const { createAppServer, selectAgents } = await import("../server.mjs");
+const { createAppServer, isBlockedTarget, postToUserUrl, selectAgents } = await import("../server.mjs");
 
 test("selectAgents assigns Planner and keyword specialists", () => {
   assert.deepEqual(selectAgents("hello"), ["Planner"]);
@@ -199,4 +204,230 @@ test("signup page served, signup API validates, skills hide paths", async () => 
     });
     assert.equal(trav.status, 400);
   } finally { await new Promise((r) => server.close(r)); }
+});
+
+// fetch() cannot set Host or send malformed paths, so use a raw request.
+function rawRequest(port, { path: reqPath = "/", method = "GET", headers = {}, body = "" } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: "127.0.0.1", port, path: reqPath, method, headers },
+      (res) => {
+        let text = "";
+        res.on("data", (c) => (text += c));
+        res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, text }));
+      },
+    );
+    req.on("error", reject);
+    req.end(body);
+  });
+}
+
+async function withServer(env, run) {
+  const prev = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+  const apply = (values) => {
+    for (const [k, v] of Object.entries(values)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  apply(env);
+  const server = createAppServer();
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    await run(server.address().port);
+  } finally {
+    apply(prev);
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+test("malformed request URL returns 400 and server stays up", async () => {
+  await withServer({}, async (port) => {
+    assert.equal((await rawRequest(port, { path: "//" })).status, 400);
+    assert.equal((await rawRequest(port, { path: "/api/health" })).status, 200);
+  });
+});
+
+test("cross-site and null origins are blocked, local and same-origin allowed", async () => {
+  await withServer({ CORS_ORIGIN: "https://app.example" }, async (port) => {
+    const get = (origin) => rawRequest(port, { path: "/api/memory", headers: { origin } });
+    for (const origin of ["https://evil.example", "null"]) {
+      const res = await get(origin);
+      assert.equal(res.status, 403);
+      assert.equal(res.headers["access-control-allow-origin"], undefined);
+    }
+    for (const origin of ["http://localhost:3000", "https://app.example"]) {
+      const res = await get(origin);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers["access-control-allow-origin"], origin);
+    }
+  });
+});
+
+test("non-local access needs the token, including through a loopback tunnel", async () => {
+  const remote = { host: "demo.trycloudflare.com" };
+  const path = "/api/todos";
+  await withServer({ SARI_ACCESS_TOKEN: undefined }, async (port) => {
+    assert.equal((await rawRequest(port, { path, headers: remote })).status, 403);
+  });
+  await withServer({ SARI_ACCESS_TOKEN: "tok", WEBHOOK_SECRET: "hook" }, async (port) => {
+    const status = async (headers, p = path, extra = {}) =>
+      (await rawRequest(port, { path: p, headers, ...extra })).status;
+    assert.equal(await status(remote), 401);
+    assert.equal(await status({ "x-forwarded-for": "203.0.113.5" }), 401);
+    assert.equal(await status({ ...remote, "x-sari-token": "bad" }), 401);
+    assert.equal(await status({ ...remote, "x-sari-token": "tok" }), 200);
+    assert.equal(await status({ ...remote, authorization: "Bearer tok" }), 200);
+    const post = { method: "POST", body: "{}" };
+    assert.equal(await status(remote, "/api/webhook", post), 401);
+    assert.equal(await status({ ...remote, "x-webhook-secret": "hook" }, "/api/webhook", post), 400);
+    assert.equal(await status(remote, "/api/signup", post), 400);
+    assert.equal(await status(remote, "/signup"), 200);
+  });
+});
+
+test("user-supplied URLs cannot reach internal addresses", async () => {
+  for (const url of [
+    "http://169.254.169.254/x",
+    "http://127.0.0.1:9000/",
+    "http://2130706433/",
+    "http://localhost:9000/",
+    "http://10.0.0.5/",
+    "http://192.168.1.1/",
+    "http://[::1]/",
+    "http://[::ffff:10.0.0.1]/",
+    "http://[fd00::1]/",
+    "not a url",
+  ]) {
+    assert.equal(isBlockedTarget(url), true, url);
+  }
+  for (const url of [
+    "https://example.com/hook",
+    "https://8.8.8.8/",
+    "https://[2606:4700::1111]/",
+    "http://localhost:5678/webhook/x",
+  ]) {
+    assert.equal(isBlockedTarget(url), false, url);
+  }
+  // A public name that resolves to an internal address is caught at connect time.
+  const lookup = mock.method(dns, "lookup", (host, options, cb) =>
+    options.all
+      ? cb(null, [{ address: "10.0.0.5", family: 4 }])
+      : cb(null, "10.0.0.5", 4),
+  );
+  try {
+    await assert.rejects(postToUserUrl("http://rebind.example/", {}, 2000), /blocked/);
+  } finally {
+    lookup.mock.restore();
+  }
+
+  const received = [];
+  const hook = http.createServer((req, res) => {
+    req.on("data", (c) => received.push(c.toString()));
+    req.on("end", () => res.end());
+  });
+  await new Promise((resolve) => hook.listen(0, "127.0.0.1", resolve));
+  const target = `127.0.0.1:${hook.address().port}`;
+  try {
+    await withServer({ PRIVATE_URL_ALLOWLIST: target }, async (port) => {
+      assert.equal(await postToUserUrl(`http://${target}/`, { a: 1 }, 2000), 200);
+      assert.deepEqual(received, ['{"a":1}']);
+      const res = await rawRequest(port, {
+        path: "/api/plugins",
+        method: "POST",
+        body: JSON.stringify({ name: "x", url: "http://169.254.169.254/" }),
+      });
+      assert.equal(res.status, 400);
+    });
+  } finally {
+    await new Promise((resolve) => hook.close(resolve));
+  }
+});
+
+test("server reads signup URL from .env; doctor sets corrupt data aside and accepts cloud-only", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sari-app-"));
+  const hook = http.createServer((req, res) => req.resume().on("end", () => res.end()));
+  await new Promise((resolve) => hook.listen(0, "127.0.0.1", resolve));
+  for (const f of ["server.mjs", "mcp-server.mjs", "doctor.mjs", "skills.mjs", "memory.mjs", "NexusAIAgent.html", "package.json"]) {
+    fs.copyFileSync(new URL(`../${f}`, import.meta.url), path.join(dir, f));
+  }
+  fs.writeFileSync(path.join(dir, ".env"), `SIGNUP_WEBHOOK_URL=http://127.0.0.1:${hook.address().port}/\n`);
+  fs.writeFileSync(path.join(dir, "memory.json"), "{broken");
+  const env = { ...process.env, PORT: "0", GEMINI_API_KEY: "dummy" };
+  delete env.SIGNUP_WEBHOOK_URL;
+  delete env.SARI_MEMORY_PATH;
+  const child = spawn(process.execPath, ["server.mjs"], { cwd: dir, env });
+  try {
+    const port = await new Promise((resolve, reject) => {
+      child.on("exit", () => reject(new Error("server exited")));
+      child.stdout.on("data", (c) => {
+        const m = String(c).match(/localhost:(\d+)/);
+        if (m) resolve(Number(m[1]));
+      });
+    });
+    const signup = await rawRequest(port, {
+      path: "/api/signup",
+      method: "POST",
+      body: JSON.stringify({ name: "T", email: "t@example.com", mobile: "+911234567890", workspace: "W", consent: true }),
+    });
+    assert.equal(signup.status, 202);
+    const report = JSON.parse(
+      (await rawRequest(port, { path: "/api/doctor/run", method: "POST" })).text,
+    );
+    assert.equal(report.status, "healthy");
+    const backup = fs.readdirSync(dir).find((f) => f.startsWith("memory.json.corrupt-"));
+    assert.equal(fs.readFileSync(path.join(dir, backup), "utf8"), "{broken");
+  } finally {
+    const exited = new Promise((resolve) => child.once("close", resolve));
+    child.kill();
+    await exited;
+    await new Promise((resolve) => hook.close(resolve));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("token limit follows Fast Mode and OpenAI fallback receives memory and skills", async () => {
+  const seen = [];
+  const model = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      res.setHeader("Content-Type", "application/json");
+      if (req.url.endsWith("/models")) return res.end('{"data":[{"id":"m"}]}');
+      seen.push(JSON.parse(body).max_tokens);
+      res.end('{"choices":[{"message":{"content":"ok"}}]}');
+    });
+  });
+  await new Promise((resolve) => model.listen(0, "127.0.0.1", resolve));
+  const realFetch = globalThis.fetch;
+  let openAiBody;
+  globalThis.fetch = (url, opts) => {
+    if (String(url).startsWith("https://api.openai.com/")) {
+      openAiBody = JSON.parse(opts.body);
+      return Promise.resolve(Response.json({ choices: [{ message: { content: "ok" } }] }));
+    }
+    return realFetch(url, opts);
+  };
+  const chat = (port, extra) =>
+    rawRequest(port, { path: "/api/chat", method: "POST", body: JSON.stringify({ command: "hello", ...extra }) });
+  // Backend URLs are read at import, so load a fresh module instance.
+  const prevHost = process.env.LLAMACPP_HOST;
+  process.env.LLAMACPP_HOST = `http://127.0.0.1:${model.address().port}`;
+  const fresh = await import("../server.mjs?local-model");
+  process.env.LLAMACPP_HOST = prevHost;
+  const server = fresh.createAppServer();
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    await chat(server.address().port, {});
+    await chat(server.address().port, { fastMode: false });
+    assert.deepEqual(seen, [128, 1024]);
+    await withServer({ OPENAI_API_KEY: "dummy", GEMINI_API_KEY: undefined }, async (port) => {
+      await chat(port, { skills: ["graphic-design"] });
+      assert.match(openAiBody.messages[0].content, /\[SKILL: /);
+    });
+  } finally {
+    globalThis.fetch = realFetch;
+    await new Promise((resolve) => server.close(resolve));
+    await new Promise((resolve) => model.close(resolve));
+  }
 });
