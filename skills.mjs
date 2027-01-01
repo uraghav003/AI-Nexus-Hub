@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -9,11 +10,30 @@ const SKILLS_CACHE_TTL_MS = 30_000;
 let cachedSkills = null;
 let cachedAt = 0;
 
-// Only this project's skills: the app does not read other folders on the PC.
+// This project's skills. With NEXUS_PC_SKILLS=on, also the skill folders in the
+// user's home folder, which are only read. On a name clash the first root wins.
 function getSkillRoots() {
-  return [
+  const roots = [
     { source: "workspace", dir: path.join(__dirname, ".agents", "skills") },
   ];
+  if ((process.env.NEXUS_PC_SKILLS || "").trim().toLowerCase() !== "on") {
+    return roots;
+  }
+  const home = os.homedir();
+  const gemini = path.join(home, ".gemini", "config");
+  const dirs = [
+    path.join(home, ".claude", "skills"),
+    path.join(home, ".agents", "skills"),
+    path.join(gemini, "skills"),
+  ];
+  try {
+    for (const plugin of fs.readdirSync(path.join(gemini, "plugins"))) {
+      dirs.push(path.join(gemini, "plugins", plugin, "skills"));
+    }
+  } catch {
+    // No Gemini plugins on this PC
+  }
+  return [...roots, ...dirs.map((dir) => ({ source: "pc", dir }))];
 }
 
 function parseFrontmatter(raw) {
@@ -22,9 +42,19 @@ function parseFrontmatter(raw) {
     return { meta: {}, body: raw.trim() };
   }
   const meta = {};
-  for (const line of match[1].split(/\r?\n/)) {
+  const lines = match[1].split(/\r?\n/);
+  for (const [i, line] of lines.entries()) {
     const kv = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
     if (!kv) continue;
+    // "description: >" puts the text on the indented lines below it.
+    if (/^[>|][+-]?\s*$/.test(kv[2])) {
+      const rest = lines.slice(i + 1);
+      const end = rest.findIndex((l) => /^\S/.test(l));
+      kv[2] = (end < 0 ? rest : rest.slice(0, end))
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .join(" ");
+    }
     meta[kv[1].trim()] = kv[2].trim().replace(/^["']|["']$/g, "");
   }
   return { meta, body: match[2].trim() };
@@ -45,7 +75,7 @@ export function listSkills({ force = false } = {}) {
     } catch {
       continue;
     }
-    const queue = entries.filter((e) => e.isDirectory()).map((e) => ({ name: e.name, dir: path.join(dir, e.name), depth: 0 }));
+    const queue = entries.filter((e) => e.isDirectory() || e.isSymbolicLink()).map((e) => ({ name: e.name, dir: path.join(dir, e.name), depth: 0 }));
     while (queue.length) {
       const entry = queue.shift();
       if (entry.depth < 3) {
