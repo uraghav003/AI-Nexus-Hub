@@ -1023,6 +1023,31 @@
 
         const apiBase =
           window.location.protocol === "file:" ? "http://localhost:5000" : "";
+        // file:// pages send "Origin: null", which the API rejects.
+        if (apiBase) window.location.replace(`${apiBase}/`);
+
+        let accessToken = sessionStorage.getItem("sariAccessToken") || "";
+        let tokenAsked = false;
+        // Remote hosts need an access token; ask once, then retry the request.
+        const fetch = async (url, options = {}) => {
+          const send = (token) =>
+            window.fetch(url, {
+              ...options,
+              headers: {
+                ...options.headers,
+                ...(token ? { "x-sari-token": token } : {}),
+              },
+            });
+          const usedToken = accessToken;
+          const response = await send(usedToken);
+          if (response.status !== 401) return response;
+          if (accessToken === usedToken && !tokenAsked) {
+            tokenAsked = true;
+            accessToken = (window.prompt("Sari access token") || "").trim();
+            sessionStorage.setItem("sariAccessToken", accessToken);
+          }
+          return accessToken !== usedToken ? send(accessToken) : response;
+        };
         const chatHistory = [];
         const selectedSkills = new Set();
         let voiceOutEnabled = false;

@@ -1,4 +1,8 @@
 import http from "node:http";
+import https from "node:https";
+import crypto from "node:crypto";
+import dns from "node:dns";
+import net from "node:net";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,7 +33,6 @@ const ENV_PATH = path.join(__dirname, ".env");
 const PLUGINS_PATH = path.join(__dirname, "plugins.json");
 const TODOS_PATH = path.join(__dirname, "todos.json");
 const SIGNUP_PATH = path.join(__dirname, "public", "signup.html");
-const SIGNUP_WEBHOOK_URL = (process.env.SIGNUP_WEBHOOK_URL || "").trim();
 
 if (fs.existsSync(ENV_PATH)) {
   for (const line of fs.readFileSync(ENV_PATH, "utf8").split(/\r?\n/)) {
@@ -40,6 +43,8 @@ if (fs.existsSync(ENV_PATH)) {
   }
 }
 
+const SIGNUP_WEBHOOK_URL = (process.env.SIGNUP_WEBHOOK_URL || "").trim();
+const HOST = (process.env.HOST || "127.0.0.1").trim();
 const parsedPort = Number(process.env.PORT);
 const PORT =
   process.env.PORT &&
@@ -68,6 +73,9 @@ const GEMINI_API_BASE = normalizeBaseUrl(
 );
 const MAX_BODY_BYTES = 64 * 1024;
 const FETCH_TIMEOUT_MS = 30000;
+const FAST_MAX_TOKENS = 128;
+const FULL_MAX_TOKENS = 1024;
+const FULL_TIMEOUT_MS = 90000;
 
 export function selectAgents(command) {
   const req = command.toLowerCase();
@@ -187,6 +195,7 @@ export async function callOpenAICompat(
   history = [],
   preferredModel = "",
   skillContext = "",
+  maxTokens = FAST_MAX_TOKENS,
 ) {
   try {
     const models = await getAvailableOpenAICompatModels(baseUrl);
@@ -234,8 +243,10 @@ export async function callOpenAICompat(
         const res = await fetch(`${baseUrl}/v1/chat/completions`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ model, messages, max_tokens: 128, temperature: 0.3 }),
-          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+          body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature: 0.3 }),
+          signal: AbortSignal.timeout(
+            maxTokens > FAST_MAX_TOKENS ? FULL_TIMEOUT_MS : FETCH_TIMEOUT_MS,
+          ),
         });
         if (!res.ok) continue;
         const data = await res.json();
@@ -257,6 +268,7 @@ async function callLocalModels(
   history = [],
   preferredModel = "",
   skillContext = "",
+  maxTokens = FAST_MAX_TOKENS,
 ) {
   return (
     (await callOpenAICompat(
@@ -267,6 +279,7 @@ async function callLocalModels(
       history,
       preferredModel,
       skillContext,
+      maxTokens,
     )) ||
     (await callOpenAICompat(
       LMSTUDIO_BASE,
@@ -276,6 +289,7 @@ async function callLocalModels(
       history,
       preferredModel,
       skillContext,
+      maxTokens,
     ))
   );
 }
@@ -405,14 +419,17 @@ export async function callGemini(
   };
 }
 
-async function callOpenAI(prompt, agents, history = []) {
+async function callOpenAI(prompt, agents, history = [], skillContext = "") {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return null;
 
   const messages = [
     {
       role: "system",
-      content: `You are Sari, a personal AI assistant coordinating specialist agents (${agents.join(", ")}). Give a concise, helpful response.`,
+      content: [
+        `You are Sari, a personal AI assistant coordinating specialist agents (${agents.join(", ")}). Give a concise, helpful response.`,
+        skillContext ? `\nActive SKILL.md instructions:\n${skillContext}` : "",
+      ].join(""),
     },
     ...history.map((m) => ({
       role: m.role === "assistant" ? "assistant" : "user",
@@ -443,16 +460,199 @@ async function callOpenAI(prompt, agents, history = []) {
   return data?.choices?.[0]?.message?.content ?? null;
 }
 
+const sha256 = (value) => crypto.createHash("sha256").update(value).digest();
+
+function secretsMatch(provided, expected) {
+  return (
+    Boolean(expected) &&
+    crypto.timingSafeEqual(sha256(String(provided || "")), sha256(expected))
+  );
+}
+
+function isLoopbackHostname(hostname) {
+  return /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i.test(hostname);
+}
+
+// Tunnels and reverse proxies also connect from loopback, so the peer address
+// alone is not enough: the Host header must be local and unproxied too.
+function isLocalRequest(req) {
+  const peer = String(req.socket.remoteAddress || "").replace(/^::ffff:/i, "");
+  if (!isLoopbackHostname(peer)) return false;
+  if (
+    req.headers["x-forwarded-for"] ||
+    req.headers["cf-connecting-ip"] ||
+    req.headers.forwarded
+  ) {
+    return false;
+  }
+  try {
+    return isLoopbackHostname(new URL(`http://${req.headers.host}`).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function configuredOrigins() {
+  return (process.env.CORS_ORIGIN || "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
+
+function isAllowedOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
+  if (configuredOrigins().includes(origin)) return true;
+  try {
+    return new URL(origin).host === String(req.headers.host || "").toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+// Returns null when the API request may proceed, else { status, error }.
+function checkApiAccess(req, pathname) {
+  if (!isAllowedOrigin(req)) {
+    return { status: 403, error: "Cross-site request blocked." };
+  }
+  if (pathname === "/api/signup" || isLocalRequest(req)) return null;
+  if (
+    pathname === "/api/webhook" &&
+    secretsMatch(req.headers["x-webhook-secret"], process.env.WEBHOOK_SECRET)
+  ) {
+    return null;
+  }
+  const token = (process.env.SARI_ACCESS_TOKEN || "").trim();
+  if (!token) {
+    return {
+      status: 403,
+      error: "Remote access is disabled. Set SARI_ACCESS_TOKEN on the host.",
+    };
+  }
+  const provided =
+    req.headers["x-sari-token"] ||
+    String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  return secretsMatch(provided, token)
+    ? null
+    : { status: 401, error: "Access token required." };
+}
+
+// Separate lists: a shared one matches every IPv4 address against ::ffff:0:0/96.
+const PRIVATE_IPV4 = new net.BlockList();
+const PRIVATE_IPV6 = new net.BlockList();
+for (const [range, prefix] of [
+  ["0.0.0.0", 8],
+  ["10.0.0.0", 8],
+  ["100.64.0.0", 10],
+  ["127.0.0.0", 8],
+  ["169.254.0.0", 16],
+  ["172.16.0.0", 12],
+  ["192.0.0.0", 24],
+  ["192.168.0.0", 16],
+  ["198.18.0.0", 15],
+  ["224.0.0.0", 3],
+]) {
+  PRIVATE_IPV4.addSubnet(range, prefix, "ipv4");
+}
+for (const [range, prefix] of [
+  ["::", 96],
+  ["::ffff:0:0", 96],
+  ["64:ff9b::", 96],
+  ["fc00::", 7],
+  ["fe80::", 10],
+  ["ff00::", 8],
+]) {
+  PRIVATE_IPV6.addSubnet(range, prefix, "ipv6");
+}
+
+function isPrivateAddress(address) {
+  const family = net.isIP(address);
+  if (family === 4) return PRIVATE_IPV4.check(address, "ipv4");
+  return family === 6 && PRIVATE_IPV6.check(address, "ipv6");
+}
+
+function hostKey(url) {
+  const host = isLoopbackHostname(url.hostname) ? "127.0.0.1" : url.hostname;
+  return `${host}:${url.port || (url.protocol === "https:" ? 443 : 80)}`;
+}
+
+function isAllowlistedTarget(url) {
+  const allowed = [
+    N8N_BASE,
+    ...(process.env.PRIVATE_URL_ALLOWLIST || "").split(","),
+  ];
+  return allowed.some((entry) => {
+    if (!entry.trim()) return false;
+    try {
+      return hostKey(new URL(normalizeBaseUrl(entry, ""))) === hostKey(url);
+    } catch {
+      return false;
+    }
+  });
+}
+
+export function isBlockedTarget(rawUrl) {
+  try {
+    const url = new URL(rawUrl);
+    if (isAllowlistedTarget(url)) return false;
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    return isLoopbackHostname(host) || isPrivateAddress(host);
+  } catch {
+    return true;
+  }
+}
+
+// POST to a user-supplied URL. DNS answers are checked at connect time and
+// redirects are not followed, so a public name cannot lead to a private host.
+export function postToUserUrl(rawUrl, payload, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    if (isBlockedTarget(rawUrl)) {
+      return reject(new Error("Private or internal address blocked"));
+    }
+    const url = new URL(rawUrl);
+    const trusted = isAllowlistedTarget(url);
+    const body = JSON.stringify(payload);
+    const request = (url.protocol === "https:" ? https : http).request(
+      url,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(body),
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+        lookup(hostname, options, callback) {
+          dns.lookup(hostname, options, (err, address, family) => {
+            if (err) return callback(err);
+            const found = Array.isArray(address) ? address : [{ address }];
+            if (!trusted && found.some((a) => isPrivateAddress(a.address))) {
+              return callback(new Error("Private or internal address blocked"));
+            }
+            callback(null, address, family);
+          });
+        },
+      },
+      (response) => {
+        response.resume();
+        resolve(response.statusCode);
+      },
+    );
+    request.on("error", reject);
+    request.end(body);
+  });
+}
+
 function corsHeaders(req) {
   const origin = req.headers.origin || "";
-  const configured = (process.env.CORS_ORIGIN || "").split(",").map((v) => v.trim()).filter(Boolean);
-  const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
-  const allowedOrigin = configured.includes(origin) || isLocal ? origin : configured[0] || "null";
   return {
-    "Access-Control-Allow-Origin": allowedOrigin,
+    ...(origin && isAllowedOrigin(req)
+      ? { "Access-Control-Allow-Origin": origin }
+      : {}),
+    Vary: "Origin",
     "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers":
-      "Content-Type, x-gemini-api-key, x-webhook-secret",
+      "Content-Type, Authorization, x-gemini-api-key, x-webhook-secret, x-sari-token",
   };
 }
 
@@ -546,15 +746,15 @@ function dispatchPlugins(eventPayload) {
       p &&
       p.enabled &&
       /^https?:\/\//i.test(p.url) &&
-      !isSelfLoopUrl(p.url),
+      !isSelfLoopUrl(p.url) &&
+      !isBlockedTarget(p.url),
   );
   for (const plugin of plugins) {
-    fetch(plugin.url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plugin: plugin.name, ...eventPayload }),
-      signal: AbortSignal.timeout(8000),
-    }).catch((err) => {
+    postToUserUrl(
+      plugin.url,
+      { plugin: plugin.name, ...eventPayload },
+      8000,
+    ).catch((err) => {
       console.warn(
         `Plugin webhook "${plugin.name}" failed:`,
         err instanceof Error ? err.message : err,
@@ -573,6 +773,7 @@ async function runAiPipeline({
   skillContext = "",
   previousInteractionId = "",
   googleSearch = false,
+  maxTokens = FAST_MAX_TOKENS,
 }) {
   let reply = null;
   let provider = "local-fallback";
@@ -588,6 +789,7 @@ async function runAiPipeline({
       history,
       preferredModel,
       skillContext,
+      maxTokens,
     );
     if (localResult) {
       reply = localResult.reply;
@@ -623,7 +825,7 @@ async function runAiPipeline({
 
   if (!reply) {
     try {
-      reply = await callOpenAI(command, agents, history);
+      reply = await callOpenAI(command, agents, history, skillContext);
       if (reply) provider = "openai";
     } catch (e) {
       console.warn("OpenAI fallback:", e instanceof Error ? e.message : e);
@@ -751,12 +953,24 @@ export function handleSystemCommand(raw, activeSkills = ["Planner"]) {
 }
 
 export function createAppServer() {
-  return http.createServer(async (req, res) => {
-    const pathname = new URL(req.url || "/", "http://localhost").pathname;
+  const handler = async (req, res) => {
+    let pathname;
+    try {
+      pathname = new URL(req.url || "/", "http://localhost").pathname;
+    } catch {
+      return sendJson(req, res, 400, { error: "Invalid request URL." });
+    }
 
     if (req.method === "OPTIONS") {
       res.writeHead(204, corsHeaders(req));
       return res.end();
+    }
+
+    if (pathname.startsWith("/api/")) {
+      const denied = checkApiAccess(req, pathname);
+      if (denied) {
+        return sendJson(req, res, denied.status, { error: denied.error });
+      }
     }
 
     if (
@@ -1050,6 +1264,12 @@ export function createAppServer() {
           error: "Valid 'name' and http(s) 'url' are required.",
         });
       }
+      if (isBlockedTarget(url)) {
+        return sendJson(req, res, 400, {
+          error:
+            "Internal addresses are blocked. Add host:port to PRIVATE_URL_ALLOWLIST to allow one.",
+        });
+      }
       const plugins = loadPlugins();
       const plugin = {
         id: `plg-${Date.now().toString(36)}`,
@@ -1225,6 +1445,7 @@ export function createAppServer() {
             typeof preferredModel === "string" ? preferredModel : "",
           overrideKey,
           skillContext,
+          maxTokens: fastMode ? FAST_MAX_TOKENS : FULL_MAX_TOKENS,
           previousInteractionId:
             typeof parsed.previousInteractionId === "string"
               ? parsed.previousInteractionId.trim()
@@ -1281,7 +1502,7 @@ export function createAppServer() {
     if (req.method === "POST" && pathname === "/api/webhook") {
       const expectedSecret = process.env.WEBHOOK_SECRET;
       const providedSecret = String(req.headers["x-webhook-secret"] || "");
-      if (expectedSecret && providedSecret !== expectedSecret) {
+      if (expectedSecret && !secretsMatch(providedSecret, expectedSecret)) {
         return sendJson(req, res, 401, { error: "Invalid webhook secret" });
       }
 
@@ -1321,6 +1542,8 @@ export function createAppServer() {
           agents,
           history: safeHistory,
           preferredModel,
+          maxTokens:
+            parsed.fastMode === false ? FULL_MAX_TOKENS : FAST_MAX_TOKENS,
         });
 
         const payload = {
@@ -1332,24 +1555,30 @@ export function createAppServer() {
           timestamp: new Date().toISOString(),
         };
 
-        const callbackUrl =
+        const userCallback =
           typeof parsed.callbackUrl === "string" &&
-          /^https?:\/\//i.test(parsed.callbackUrl)
-            ? parsed.callbackUrl
-            : process.env.WEBHOOK_CALLBACK_URL || "";
+          /^https?:\/\//i.test(parsed.callbackUrl);
+        const callbackUrl = userCallback
+          ? parsed.callbackUrl
+          : process.env.WEBHOOK_CALLBACK_URL || "";
 
         let callbackDispatched = false;
-        if (callbackUrl) {
+        if (callbackUrl && !(userCallback && isBlockedTarget(callbackUrl))) {
           callbackDispatched = true;
-          fetch(callbackUrl, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(expectedSecret && !parsed.callbackUrl ? { "x-webhook-secret": expectedSecret } : {}),
-            },
-            body: JSON.stringify(payload),
-            signal: AbortSignal.timeout(10000),
-          }).catch((err) => {
+          const dispatch = userCallback
+            ? postToUserUrl(callbackUrl, payload, 10000)
+            : fetch(callbackUrl, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  ...(expectedSecret
+                    ? { "x-webhook-secret": expectedSecret }
+                    : {}),
+                },
+                body: JSON.stringify(payload),
+                signal: AbortSignal.timeout(10000),
+              });
+          dispatch.catch((err) => {
             console.warn(
               "Webhook callback error:",
               err instanceof Error ? err.message : err,
@@ -1367,6 +1596,14 @@ export function createAppServer() {
 
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
     return res.end("Not found");
+  };
+
+  return http.createServer((req, res) => {
+    handler(req, res).catch((err) => {
+      console.error("Request failed:", err instanceof Error ? err.message : err);
+      if (res.headersSent) return res.destroy();
+      sendJson(req, res, 500, { error: "Server error" });
+    });
   });
 }
 
@@ -1376,7 +1613,7 @@ if (
 ) {
   startDoctorLoop();
   const server = createAppServer();
-  server.listen(PORT, () => {
+  server.listen(PORT, HOST, () => {
     const addr = server.address();
     const actualPort = typeof addr === "object" && addr ? addr.port : PORT;
     console.log(`Sari backend running at http://localhost:${actualPort}`);

@@ -15,6 +15,7 @@ out-tsc
 plugins.json
 todos.json
 memory.json
+*.json.corrupt-*
 
 # dependencies
 node_modules
