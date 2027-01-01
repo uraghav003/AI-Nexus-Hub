@@ -4,10 +4,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sari — AI Hub</title>
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
     <style>
       :root {
         --bg: #08090e;
@@ -1026,28 +1022,6 @@
         // file:// pages send "Origin: null", which the API rejects.
         if (apiBase) window.location.replace(`${apiBase}/`);
 
-        let accessToken = sessionStorage.getItem("sariAccessToken") || "";
-        let tokenAsked = false;
-        // Remote hosts need an access token; ask once, then retry the request.
-        const fetch = async (url, options = {}) => {
-          const send = (token) =>
-            window.fetch(url, {
-              ...options,
-              headers: {
-                ...options.headers,
-                ...(token ? { "x-sari-token": token } : {}),
-              },
-            });
-          const usedToken = accessToken;
-          const response = await send(usedToken);
-          if (response.status !== 401) return response;
-          if (accessToken === usedToken && !tokenAsked) {
-            tokenAsked = true;
-            accessToken = (window.prompt("Sari access token") || "").trim();
-            sessionStorage.setItem("sariAccessToken", accessToken);
-          }
-          return accessToken !== usedToken ? send(accessToken) : response;
-        };
         const chatHistory = [];
         const selectedSkills = new Set();
         let voiceOutEnabled = false;
@@ -1133,9 +1107,7 @@
           const filtered = allSkills.filter((s) => {
             const matchSource =
               activeSkillSource === "all" ||
-              (activeSkillSource === "plugins"
-                ? s.source.startsWith("plugin:")
-                : s.source === activeSkillSource);
+              s.source === activeSkillSource;
             if (!matchSource) return false;
             if (!query) return true;
             return (
@@ -1193,18 +1165,6 @@
               {
                 id: "workspace",
                 label: `Workspace (${allSkills.filter((s) => s.source === "workspace").length})`,
-              },
-              {
-                id: "agents",
-                label: `Agents (${allSkills.filter((s) => s.source === "agents").length})`,
-              },
-              {
-                id: "gemini",
-                label: `Gemini (${allSkills.filter((s) => s.source === "gemini").length})`,
-              },
-              {
-                id: "plugins",
-                label: `Plugins (${allSkills.filter((s) => s.source.startsWith("plugin:")).length})`,
               },
             ];
             for (const src of sources) {

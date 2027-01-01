@@ -489,7 +489,7 @@ test("POST /api/chat routes gemini-* models directly and returns interactionId a
   }
 });
 
-test("GET /api/skills?refresh=1 returns refreshed plugin skills and /api/todos completes full lifecycle", async () => {
+test("GET /api/skills?refresh=1 returns only project skills and /api/todos completes full lifecycle", async () => {
   const prevHome = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "sari-home-"));
   const skillDir = path.join(home, ".gemini/config/plugins/demo/skills/demo-skill");
@@ -512,8 +512,8 @@ test("GET /api/skills?refresh=1 returns refreshed plugin skills and /api/todos c
     const skillsJson = await skillsRes.json();
     assert.equal(skillsJson.refreshed, true);
     assert.equal(skillsJson.count, skillsJson.skills.length);
-    assert.ok(skillsJson.skills.some((s) => s.source === "workspace"));
-    assert.ok(skillsJson.skills.some((s) => s.source.startsWith("plugin:")));
+    assert.ok(skillsJson.count > 0);
+    assert.ok(skillsJson.skills.every((s) => s.source === "workspace"));
 
     const createRes = await fetch(`${base}/api/todos`, {
       method: "POST",

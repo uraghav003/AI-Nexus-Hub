@@ -9,7 +9,7 @@ Sari Hub: 1 Hub, drivers sirf apna kaam. Chart: docs/SARI-HUB-6-DRIVER-CHART-v1.
 
 ## Chalana
 - Server: `node server.mjs` (port 5000), UI: http://localhost:5000
-- Network/tunnel access: `.env` mein `SARI_ACCESS_TOKEN` set karein (LAN ke liye `HOST=0.0.0.0` bhi). Token ke bina sirf localhost chalta hai.
+- Standalone: app sirf isi PC par chalta hai, koi access token nahi. Bahar se sirf sign-up aur `WEBHOOK_SECRET` wala webhook khulta hai.
 - Skills: `.agents/skills/` — designer-segment (UI designer + Paperclip find/learn/deliver), sari-hub
 - Doctor: doctor.mjs har 60s check
 
