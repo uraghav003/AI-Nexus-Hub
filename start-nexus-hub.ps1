@@ -3,6 +3,31 @@
 # Stops the tunnel when the server exits; press Ctrl+C to stop both.
 
 $ErrorActionPreference = 'Stop'
+
+# Server and tunnel live in a job object with KILL_ON_JOB_CLOSE: when this
+# script's process ends for any reason (including a forced kill), Windows
+# closes the handle and terminates both children.
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class NexusJob {
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr CreateJobObject(IntPtr attrs, string name);
+  [DllImport("kernel32.dll")] public static extern bool SetInformationJobObject(IntPtr job, int infoClass, IntPtr info, uint length);
+  [DllImport("kernel32.dll")] public static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+}
+"@
+$JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
+$KILL_ON_JOB_CLOSE = 0x2000
+$limitSize = 144   # sizeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION) on x64
+$job = [NexusJob]::CreateJobObject([IntPtr]::Zero, $null)
+if ($job -eq [IntPtr]::Zero) { throw 'could not create job object' }
+$limits = [Runtime.InteropServices.Marshal]::AllocHGlobal($limitSize)
+for ($o = 0; $o -lt $limitSize; $o++) { [Runtime.InteropServices.Marshal]::WriteByte($limits, $o, 0) }
+[Runtime.InteropServices.Marshal]::WriteInt32($limits, 16, $KILL_ON_JOB_CLOSE)  # LimitFlags offset
+if (-not [NexusJob]::SetInformationJobObject($job, $JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, $limits, $limitSize)) { throw 'could not configure job object' }
+function Add-ToJob($proc) {
+  if (-not [NexusJob]::AssignProcessToJobObject($job, $proc.Handle)) { throw "could not attach PID $($proc.Id) to job" }
+}
 $Port = 5000
 $Dir = Join-Path $HOME 'My Drive\AI-Nexus-Hub'
 
@@ -23,7 +48,9 @@ $env:PORT = "$Port"
 $tunnelLog = Join-Path $env:TEMP 'nexus-tunnel.log'
 $tunnel = Start-Process cloudflared -ArgumentList "tunnel --url http://localhost:$Port" `
     -RedirectStandardError $tunnelLog -PassThru -WindowStyle Hidden
+Add-ToJob $tunnel
 
+$server = $null
 try {
     $url = $null
     for ($i = 0; $i -lt 30 -and -not $url; $i++) {
@@ -36,9 +63,12 @@ try {
     if ($url) { Write-Host "Tunnel: $url  (API needs REMOTE_API_TOKEN from .env)" -ForegroundColor Green }
     else { Write-Host "WARN: tunnel URL not found yet, see $tunnelLog" -ForegroundColor Yellow }
 
-    node server.mjs
-    Write-Host "SERVER STOPPED (exit $LASTEXITCODE)"
+    $server = Start-Process node -ArgumentList 'server.mjs' -NoNewWindow -PassThru
+    Add-ToJob $server
+    $server.WaitForExit()
+    Write-Host "SERVER STOPPED (exit $($server.ExitCode))"
 }
 finally {
+    if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
     if ($tunnel -and -not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force -ErrorAction SilentlyContinue }
 }
