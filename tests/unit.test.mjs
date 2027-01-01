@@ -492,7 +492,11 @@ test("POST /api/chat routes gemini-* models directly and returns interactionId a
 });
 
 test("GET /api/skills?refresh=1 returns only project skills and /api/todos completes full lifecycle", async () => {
-  const prevHome = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  const prevHome = {
+    HOME: process.env.HOME,
+    USERPROFILE: process.env.USERPROFILE,
+    NEXUS_PC_SKILLS: process.env.NEXUS_PC_SKILLS,
+  };
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-home-"));
   const skillDir = path.join(home, ".gemini/config/plugins/demo/skills/demo-skill");
   fs.mkdirSync(skillDir, { recursive: true });
@@ -502,6 +506,7 @@ test("GET /api/skills?refresh=1 returns only project skills and /api/todos compl
   );
   process.env.HOME = home;
   process.env.USERPROFILE = home;
+  process.env.NEXUS_PC_SKILLS = "off";
 
   const server = createAppServer();
   await new Promise((resolve) => server.listen(0, resolve));
