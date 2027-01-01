@@ -1,5 +1,5 @@
-# SARI HUB + 6 DRIVER — FINAL CHART v1
-Date: 2026-12-27 | Layer: V3 SARI (Hub) | Gate: GENIE :7100 | Local: Ollama :11435
+# AI-NEXUS-HUB + 6 DRIVER — FINAL CHART v1
+Date: 2026-12-27 | Layer: V3 AI-NEXUS-HUB | Gate: GENIE :7100 | Local: Ollama :11435
 
 ## RULE
 1 Hub decide karega, 6 Driver sirf apna kaam karenge. Driver aapas me direct baat nahi karenge, sab GENIE gate se jayega. P1 BULBHUL is chart se alag hai, layer mix zero.
@@ -40,7 +40,7 @@ Date: 2026-12-27 | Layer: V3 SARI (Hub) | Gate: GENIE :7100 | Local: Ollama :114
 - Step 1: inbox mein chhota GPU test task rakho (koi client data nahi).
 - Step 2: Malik Google login kare, phir tests mein ek chhota GPU task chalao.
 - Step 3: Result approved mein rakho, GENIE gate log + Doctor healthy check.
-- Step 4: Sari Hub front-end par heavy task ka jawab dikhe tabhi delivered.
+- Step 4: AI-NEXUS-HUB front-end par heavy task ka jawab dikhe tabhi delivered.
 - Koi install/login is PR mein nahi hai, sirf chart update hai.
 
 ## FLOW

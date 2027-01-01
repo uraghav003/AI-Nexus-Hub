@@ -1,15 +1,15 @@
 import readline from "node:readline";
 
-const API_BASE = process.env.SARI_API_BASE || "http://127.0.0.1:5000";
+const API_BASE = process.env.NEXUS_API_BASE || "http://127.0.0.1:5000";
 const FETCH_TIMEOUT_MS = 15000;
 // Chat may wait on web search plus several model attempts.
 const CHAT_TIMEOUT_MS = 180000;
 
 const TOOLS = [
   {
-    name: "sari_health",
+    name: "nexus_health",
     description:
-      "Check Sari backend health, doctor status, and configured AI providers.",
+      "Check AI-NEXUS-HUB backend health, doctor status, and configured AI providers.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -17,9 +17,9 @@ const TOOLS = [
     },
   },
   {
-    name: "sari_models",
+    name: "nexus_models",
     description:
-      "List available local (llama.cpp on 11435/LM Studio) and cloud models in the Sari pipeline.",
+      "List available local (llama.cpp on 11435/LM Studio) and cloud models in the AI-NEXUS-HUB pipeline.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -27,9 +27,9 @@ const TOOLS = [
     },
   },
   {
-    name: "sari_doctor",
+    name: "nexus_doctor",
     description:
-      "Run the Sari developer Doctor diagnostic and auto-heal check.",
+      "Run the AI-NEXUS-HUB developer Doctor diagnostic and auto-heal check.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -37,14 +37,14 @@ const TOOLS = [
     },
   },
   {
-    name: "sari_chat",
-    description: "Send a command or prompt to the Sari AI assistant backend.",
+    name: "nexus_chat",
+    description: "Send a command or prompt to the AI-NEXUS-HUB AI assistant backend.",
     inputSchema: {
       type: "object",
       properties: {
         command: {
           type: "string",
-          description: "The command or question for Sari.",
+          description: "The command or question for AI-NEXUS-HUB.",
         },
         model: {
           type: "string",
@@ -116,7 +116,7 @@ async function handleRequest(req) {
     const args = params?.arguments || {};
 
     try {
-      if (name === "sari_health") {
+      if (name === "nexus_health") {
         const res = await fetch(`${API_BASE}/api/health`, {
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
@@ -131,7 +131,7 @@ async function handleRequest(req) {
         });
       }
 
-      if (name === "sari_models") {
+      if (name === "nexus_models") {
         const res = await fetch(`${API_BASE}/api/models`, {
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
@@ -146,7 +146,7 @@ async function handleRequest(req) {
         });
       }
 
-      if (name === "sari_doctor") {
+      if (name === "nexus_doctor") {
         const res = await fetch(`${API_BASE}/api/doctor/run`, {
           method: "POST",
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -162,7 +162,7 @@ async function handleRequest(req) {
         });
       }
 
-      if (name === "sari_chat") {
+      if (name === "nexus_chat") {
         const res = await fetch(`${API_BASE}/api/chat`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },

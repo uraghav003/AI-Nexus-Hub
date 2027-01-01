@@ -14,7 +14,7 @@ function todayKey(date = new Date()) {
 }
 
 function getMemoryPath() {
-  return process.env.SARI_MEMORY_PATH || DEFAULT_MEMORY_PATH;
+  return process.env.NEXUS_MEMORY_PATH || DEFAULT_MEMORY_PATH;
 }
 
 function emptyMemory() {

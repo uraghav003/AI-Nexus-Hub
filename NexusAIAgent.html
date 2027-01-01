@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Sari — AI Hub</title>
+    <title>AI-NEXUS-HUB</title>
     <style>
       :root {
         --bg: #08090e;
@@ -700,7 +700,7 @@
     <header class="socket-dock">
       <div class="socket-brand">
         <div class="socket-orb" id="socket-orb"></div>
-        <span>Sari Hub</span>
+        <span>AI-NEXUS-HUB</span>
         <span class="pill" id="status-text">Ready</span>
       </div>
       <div class="socket-controls">
@@ -740,7 +740,7 @@
         </div>
         <div class="pipe-step" id="pipe-lead">
           <div class="pipe-label">2. Lead AI</div>
-          <div class="pipe-value" id="pipe-lead-val">Sari Orchestrator</div>
+          <div class="pipe-value" id="pipe-lead-val">AI-NEXUS-HUB</div>
         </div>
         <div class="pipe-step" id="pipe-sub">
           <div class="pipe-label">3. Skills</div>
@@ -792,7 +792,7 @@
         class="plugins-panel"
         aria-label="Task and Todo queue"
       >
-        <div class="drawer-hint">Task Queue — click Run to send to Sari.</div>
+        <div class="drawer-hint">Task Queue — click Run to send to AI-NEXUS-HUB.</div>
         <form id="todo-form" class="plugins-form">
           <input
             type="text"
@@ -924,7 +924,7 @@
         </div>
         <div class="terminal-container" id="terminal">
           <div class="log-entry system">
-            Sari Hub ready. Ask anything or pick skills above.
+            AI-NEXUS-HUB ready. Ask anything or pick skills above.
           </div>
         </div>
       </section>
@@ -947,9 +947,9 @@
           <input
             type="text"
             id="command-input"
-            placeholder="Message Sari... (type # for skills, #reload to refresh)"
+            placeholder="Message AI-NEXUS-HUB... (type # for skills, #reload to refresh)"
             autocomplete="off"
-            aria-label="Message Sari"
+            aria-label="Message AI-NEXUS-HUB"
           />
           <button type="button" class="mini-btn" id="voice-btn">Mic</button>
           <button type="submit" class="execute-btn" id="execute-btn">
@@ -1234,7 +1234,7 @@
               prefix: "#rule ",
               name: "rule",
               source: "memory",
-              description: "Save a permanent rule Sari will never forget",
+              description: "Save a permanent rule AI-NEXUS-HUB will never forget",
             });
           }
           if (!q || "remember".startsWith(q)) {
@@ -1748,7 +1748,7 @@
         clearBtn.addEventListener("click", () => {
           chatHistory.length = 0;
           terminal.innerHTML =
-            '<div class="log-entry system">Sari Hub ready. Ask anything or pick skills above.</div>';
+            '<div class="log-entry system">AI-NEXUS-HUB ready. Ask anything or pick skills above.</div>';
           pipeCmdVal.textContent = "Waiting…";
           providerBadge.textContent = "Ready";
         });
